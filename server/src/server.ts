@@ -1,10 +1,25 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { resolveComponent } from './resolve.js';
+import { getDesignToken } from './tokens.js';
 
 export interface ServerOptions {
   projectRoot: string;
   configPath: string;
+}
+
+/** Runs a lookup and turns config and lookup problems into tool errors the model can act on. */
+async function toolResult(run: () => Promise<object>) {
+  try {
+    const result = await run();
+    return {
+      content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
+      structuredContent: { ...result },
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { isError: true, content: [{ type: 'text' as const, text: message }] };
+  }
 }
 
 export function createServer(opts: ServerOptions): McpServer {
@@ -30,19 +45,29 @@ export function createServer(opts: ServerOptions): McpServer {
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ intent }) => {
-      try {
-        const result = await resolveComponent(intent, opts);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-          structuredContent: { ...result },
-        };
-      } catch (err) {
-        // Config and lookup problems go back to the model as tool errors it can act on.
-        const message = err instanceof Error ? err.message : String(err);
-        return { isError: true, content: [{ type: 'text', text: message }] };
-      }
+    async ({ intent }) => toolResult(() => resolveComponent(intent, opts)),
+  );
+
+  server.registerTool(
+    'get_design_token',
+    {
+      title: 'Get design token',
+      description:
+        "Look up one of the project's design tokens by its dotted name (for example 'color.primary'). " +
+        'Returns its value and the file it is defined in.',
+      inputSchema: {
+        name: z.string().min(1).describe("Token name, e.g. 'color.primary'"),
+      },
+      outputSchema: {
+        name: z.string(),
+        value: z.union([z.string(), z.number(), z.boolean()]),
+        source: z.string().describe('File the token is defined in, relative to the project root'),
+        type: z.string().optional().describe('Token $type, e.g. color'),
+        description: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
+    async ({ name }) => toolResult(() => getDesignToken(name, opts)),
   );
 
   return server;

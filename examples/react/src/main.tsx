@@ -6,7 +6,7 @@ import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MantineProvider>
+    <MantineProvider theme={{ primaryShade: { light: 8, dark: 8 } }}>
       <App />
     </MantineProvider>
   </StrictMode>,
