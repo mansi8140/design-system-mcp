@@ -7,5 +7,10 @@
       "export": "Button",
       "description": "The main call to action on a screen."
     }
+  },
+  "tokens": {
+    "files": [
+      "src/tokens.json"
+    ]
   }
 }

@@ -11,10 +11,16 @@ const ComponentMapping = z.object({
   description: z.string().optional(),
 });
 
+const TokenSources = z.object({
+  /** Token files (W3C design-token JSON), relative to the config file. */
+  files: z.array(z.string().min(1)).min(1),
+});
+
 const DesignSystemConfig = z.object({
   $schema: z.string().optional(),
   name: z.string().optional(),
   components: z.record(z.string(), ComponentMapping),
+  tokens: TokenSources.optional(),
 });
 
 export type ComponentMapping = z.infer<typeof ComponentMapping>;
