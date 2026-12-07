@@ -125,8 +125,10 @@ Then register the server with Claude Code in the company repo's `.mcp.json`:
 The URL must:
 
 - be `https://` (a redirect to plain HTTP is refused);
-- return the token JSON itself in the W3C format below, for example a raw file
-  on GitHub, S3 or a CDN. It may be served as `application/json` or `text/plain`;
+- return the raw file itself, for example from GitHub raw, S3 or a CDN: either
+  W3C token JSON (below), or a Markdown design guide (below). A guide is recognized
+  by a `.md`/`.markdown` path or a `text/markdown` Content-Type, so a raw `.md`
+  link served as `text/plain` works. JSON may be served as `application/json` or `text/plain`;
 - be readable without credentials. Authenticated sources aren't supported yet.
 
 It is fetched on every call, with a 10-second timeout, so an update to the
@@ -136,8 +138,9 @@ If the URL returns something else, both token tools return a tool error
 instead of an empty list:
 
 - an HTML page (a docs site, a GitHub `blob/` page, a login page):
-  `… returned an HTML page (Content-Type: text/html), not design-token JSON. It looks like a documentation or login page. Set tokens.url to the address of the raw JSON file.`
+  `… returned an HTML page (Content-Type: text/html), not design-token JSON or a Markdown design guide. It looks like a documentation or login page. Set tokens.url to the address of the raw file.`
 - another format, such as YAML: `… returned Content-Type application/yaml, which is not a supported token format.`
+- a `.md` file without token front matter: `… is not in a supported design-guide format: …`
 - JSON with no `$value` tokens, such as the older Style Dictionary `value` format:
   `… is not in a supported token format: it defines no tokens.`
 - an HTTP error, for example `HTTP 404`.
@@ -187,8 +190,12 @@ groups are read, typed `color`, `typography`, `dimension` and `dimension`. Other
 front-matter keys, such as `components` and `seo`, are ignored. A bullet in the prose
 such as ``- **AA Blue** (`{colors.primary}` — #0078d2): …`` becomes that token's
 description; the value always comes from the front matter. A `.md` file with no
-front matter, or none of those groups, is an error. Guides are read from local
-files only, not from `tokens.url`.
+front matter, or none of those groups, is an error. A guide can also be given as
+`tokens.url`, for example a raw GitHub link to the `.md` file:
+
+```json
+{ "tokens": { "url": "https://raw.githubusercontent.com/<org>/<repo>/main/american-airlines.design.md" } }
+```
 
 A name defined in two files is an error. Aliases (`"{color.blue.6}"`) and composite
 values (shadows, typography) are not resolved yet.

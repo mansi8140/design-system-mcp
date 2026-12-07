@@ -37,6 +37,8 @@ interface Opts {
   configPath: string;
 }
 
+const MARKDOWN_PATH = /\.(md|markdown)$/i;
+
 /** How long to wait for a token URL before giving up. */
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -114,7 +116,7 @@ async function loadFiles(files: string[], opts: Opts, out: Map<string, TokenEntr
     }
     // Markdown design guides keep their tokens in YAML front matter; everything else is token JSON.
     let json: unknown;
-    if (/\.(md|markdown)$/i.test(abs)) {
+    if (MARKDOWN_PATH.test(abs)) {
       json = parseDesignMd(text, source);
     } else {
       try {
@@ -133,7 +135,7 @@ async function loadUrl(url: string, out: Map<string, TokenEntry>): Promise<strin
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: { accept: 'application/json' },
+      headers: { accept: 'application/json, text/markdown;q=0.9, text/plain;q=0.8' },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (err) {
@@ -152,18 +154,24 @@ async function loadUrl(url: string, out: Map<string, TokenEntry>): Promise<strin
   const body = await res.text();
   if (/html/i.test(contentType) || /^\s*</.test(body)) {
     throw new ResolveError(
-      `${url} returned an HTML page (Content-Type: ${contentType}), not design-token JSON. ` +
-        'It looks like a documentation or login page. Set tokens.url to the address of the raw JSON file.',
+      `${url} returned an HTML page (Content-Type: ${contentType}), not design-token JSON or a Markdown design guide. ` +
+        'It looks like a documentation or login page. Set tokens.url to the address of the raw file.',
     );
   }
+  // A Markdown guide is recognized by its media type or by a .md path (raw hosts serve it as text/plain).
+  const isMarkdown = /markdown/i.test(contentType) || MARKDOWN_PATH.test(new URL(res.url || url).pathname);
   let json: unknown;
-  try {
-    json = JSON.parse(body);
-  } catch {
-    throw new ResolveError(
-      `${url} returned Content-Type ${contentType}, which is not a supported token format. ` +
-        'tokens.url must return W3C design-token JSON.',
-    );
+  if (isMarkdown) {
+    json = parseDesignMd(body, url);
+  } else {
+    try {
+      json = JSON.parse(body);
+    } catch {
+      throw new ResolveError(
+        `${url} returned Content-Type ${contentType}, which is not a supported token format. ` +
+          'tokens.url must return W3C design-token JSON or a Markdown design guide (.md).',
+      );
+    }
   }
   addDocument(json, url, out);
   return [url];

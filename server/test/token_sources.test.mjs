@@ -33,14 +33,22 @@ const ROUTES = {
   '/docs/tokens': ['text/html; charset=utf-8', '<!DOCTYPE html><html><body><h1>Acme tokens</h1></body></html>'],
   '/tokens.yaml': ['application/yaml', 'color:\n  primary: "#005ea6"\n'],
   '/legacy.json': ['application/json', JSON.stringify({ color: { primary: { value: '#005ea6' } } })],
+  '/guides/northwind': ['text/markdown; charset=utf-8', null], // filled with OTHER_GUIDE below
 };
 
+// The committed AA-inspired guide, served the way raw.githubusercontent.com serves .md files.
+const AA_GUIDE_PATH = '/mansi8140/design-system-mcp/main/examples/react/american-airlines.design.md';
+
 let dir;
+let aaGuide;
 let server;
 let base;
 
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'ds-mcp-tokens-'));
+  aaGuide = await readFile(path.join(example, 'american-airlines.design.md'), 'utf8');
+  ROUTES[AA_GUIDE_PATH] = ['text/plain; charset=utf-8', aaGuide];
+  ROUTES['/guides/northwind'][1] = OTHER_GUIDE;
   const key = path.join(dir, 'key.pem');
   const cert = path.join(dir, 'cert.pem');
   execFileSync('openssl', [
@@ -144,8 +152,8 @@ test('an HTML documentation page is rejected with a clear error', async (t) => {
     assert.equal(res.isError, true, tool);
     assert.equal(
       res.content[0].text,
-      `${url} returned an HTML page (Content-Type: text/html; charset=utf-8), not design-token JSON. ` +
-        'It looks like a documentation or login page. Set tokens.url to the address of the raw JSON file.',
+      `${url} returned an HTML page (Content-Type: text/html; charset=utf-8), not design-token JSON or a Markdown design guide. ` +
+        'It looks like a documentation or login page. Set tokens.url to the address of the raw file.',
     );
   }
 });
@@ -158,7 +166,7 @@ test('a non-JSON format is rejected as unsupported', async (t) => {
   assert.equal(
     res.content[0].text,
     `${url} returned Content-Type application/yaml, which is not a supported token format. ` +
-      'tokens.url must return W3C design-token JSON.',
+      'tokens.url must return W3C design-token JSON or a Markdown design guide (.md).',
   );
 });
 
@@ -276,4 +284,30 @@ test('a Markdown file without token front matter is rejected as unsupported', as
   const res2 = await call(meta, 'list_design_tokens');
   assert.equal(res2.isError, true);
   assert.match(res2.content[0].text, /meta\.md is not in a supported design-guide format: its front matter defines none of colors, typography, rounded, spacing/);
+});
+
+test('acceptance: only the raw AA guide URL is configured; colors.primary comes from that URL', async (t) => {
+  const url = `${base}${AA_GUIDE_PATH}`;
+  const client = await connectWith(t, { tokens: { url } });
+
+  const res = await call(client, 'get_design_token', { name: 'colors.primary' });
+  assert.equal(res.isError, undefined, res.content?.[0]?.text);
+  assert.equal(res.structuredContent.value, '#0078d2');
+  assert.equal(res.structuredContent.source, url);
+  assert.equal(res.structuredContent.type, 'color');
+  // Same tokens as reading the guide from disk: the URL just hands the text to the same parser.
+  assert.match(aaGuide, /^  primary: "#0078d2"$/m);
+
+  const list = await call(client, 'list_design_tokens', { prefix: 'colors' });
+  assert.deepEqual(list.structuredContent.sources, [url]);
+  assert.equal(list.structuredContent.count, 16);
+});
+
+test('a guide served as text/markdown is parsed even without a .md path', async (t) => {
+  const url = `${base}/guides/northwind`;
+  const client = await connectWith(t, { tokens: { url } });
+  const res = await call(client, 'get_design_token', { name: 'colors.brand-teal' });
+  assert.equal(res.isError, undefined, res.content?.[0]?.text);
+  assert.equal(res.structuredContent.value, '#00796b');
+  assert.equal(res.structuredContent.source, url);
 });
