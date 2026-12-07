@@ -48,6 +48,31 @@ The value is read from the project's token file on every call, and `source` is
 that file, relative to the project root. An unknown name returns a tool error
 that lists the known tokens.
 
+## Prompts
+
+### `review_figma_frame`
+
+Argument: `figma_url` (required), a link to a Figma frame that includes its `node-id`.
+
+Starts a design review. Claude reads the frame with the connected Figma MCP tools
+and matches each element to a mapped intent. It then checks components with
+`resolve_component` and values with `get_design_token`, and proposes changes,
+listing missing mappings and design differences as decisions for the developer.
+It makes no edits until you approve. After approval it applies the agreed changes,
+runs the project's build, and checks the changed elements for accessibility
+(role, name, Tab focus, focus indicator, contrast) with the project's own tests
+or with Playwright and axe.
+
+The prompt lists the intents and token names from the project's
+`design-system.json` when it is requested, so it holds no company-specific values.
+It needs a Figma MCP server connected in the same Claude Code session.
+
+In Claude Code:
+
+```
+/mcp__design-system__review_figma_frame https://www.figma.com/design/<fileKey>/<name>?node-id=1-12
+```
+
 ## Using it with your own design system
 
 The mapping belongs to the project, not the server. Put a `design-system.json`

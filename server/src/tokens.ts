@@ -78,6 +78,13 @@ function listKnown(names: string[], max = 20): string {
   return names.length > max ? `${shown}, and ${names.length - max} more` : shown;
 }
 
+/** All token names the project defines, sorted. Empty if no token files are configured. */
+export async function listTokenNames(opts: { configPath: string }): Promise<string[]> {
+  const config = await loadConfig(opts.configPath);
+  if (!config.tokens) return [];
+  return [...(await loadTokens(config.tokens.files, opts.configPath)).keys()].sort();
+}
+
 export async function getDesignToken(
   name: string,
   opts: { projectRoot: string; configPath: string },

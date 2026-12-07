@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { resolveComponent } from './resolve.js';
 import { getDesignToken } from './tokens.js';
+import { reviewFigmaFramePrompt } from './prompts.js';
 
 export interface ServerOptions {
   projectRoot: string;
@@ -68,6 +69,27 @@ export function createServer(opts: ServerOptions): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ name }) => toolResult(() => getDesignToken(name, opts)),
+  );
+
+  server.registerPrompt(
+    'review_figma_frame',
+    {
+      title: 'Review Figma frame',
+      description:
+        "Read a Figma frame, match it to the project's mapped components and tokens, and propose changes. " +
+        'Waits for approval before editing, then builds and runs accessibility checks.',
+      argsSchema: {
+        figma_url: z.string().min(1).describe('Link to the Figma frame, including its node-id'),
+      },
+    },
+    async ({ figma_url }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: { type: 'text', text: await reviewFigmaFramePrompt(figma_url.trim(), opts) },
+        },
+      ],
+    }),
   );
 
   return server;
