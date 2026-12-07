@@ -11,19 +11,34 @@ const ComponentMapping = z.object({
   description: z.string().optional(),
 });
 
-const TokenSources = z.object({
+const TokenFiles = z.strictObject({
   /** Token files (W3C design-token JSON), relative to the config file. */
   files: z.array(z.string().min(1)).min(1),
+});
+
+const TokenUrl = z.strictObject({
+  /** HTTPS URL that returns one W3C design-token JSON document. */
+  url: z
+    .string()
+    .refine((s) => URL.canParse(s) && new URL(s).protocol === 'https:', {
+      message: 'tokens.url must be an absolute https:// URL',
+    }),
+});
+
+const TokenSources = z.union([TokenFiles, TokenUrl], {
+  error: 'tokens must be either { "files": [...] } or { "url": "https://..." }, not both',
 });
 
 const DesignSystemConfig = z.object({
   $schema: z.string().optional(),
   name: z.string().optional(),
-  components: z.record(z.string(), ComponentMapping),
+  /** Optional: a token-only setup needs no component mapping. */
+  components: z.record(z.string(), ComponentMapping).default({}),
   tokens: TokenSources.optional(),
 });
 
 export type ComponentMapping = z.infer<typeof ComponentMapping>;
+export type TokenSources = z.infer<typeof TokenSources>;
 export type DesignSystemConfig = z.infer<typeof DesignSystemConfig>;
 
 /**

@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { resolveComponent } from './resolve.js';
-import { getDesignToken } from './tokens.js';
+import { getDesignToken, listDesignTokens } from './tokens.js';
 import { reviewFigmaFramePrompt } from './prompts.js';
 
 export interface ServerOptions {
@@ -50,23 +50,44 @@ export function createServer(opts: ServerOptions): McpServer {
   );
 
   server.registerTool(
+    'list_design_tokens',
+    {
+      title: 'List design tokens',
+      description:
+        "List the names (and types) of the design tokens in the configured token source, a local file or an HTTPS URL. " +
+        "Pass a prefix such as 'color' to list only one group. Use get_design_token to read a value.",
+      inputSchema: {
+        prefix: z.string().optional().describe("Only list tokens under this dotted group, e.g. 'color' or 'space'"),
+      },
+      outputSchema: {
+        sources: z.array(z.string()).describe('Token files (relative to the project root) or the URL the tokens were read from'),
+        count: z.number(),
+        tokens: z.array(z.object({ name: z.string(), type: z.string().optional() })),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ prefix }) => toolResult(() => listDesignTokens(prefix, opts)),
+  );
+
+  server.registerTool(
     'get_design_token',
     {
       title: 'Get design token',
       description:
         "Look up one of the project's design tokens by its dotted name (for example 'color.primary'). " +
-        'Returns its value and the file it is defined in.',
+        'Returns its value and its source: the file it is defined in, or the token URL. ' +
+        'Use list_design_tokens to discover names.',
       inputSchema: {
         name: z.string().min(1).describe("Token name, e.g. 'color.primary'"),
       },
       outputSchema: {
         name: z.string(),
         value: z.union([z.string(), z.number(), z.boolean()]),
-        source: z.string().describe('File the token is defined in, relative to the project root'),
+        source: z.string().describe('File the token is defined in (relative to the project root), or the token URL'),
         type: z.string().optional().describe('Token $type, e.g. color'),
         description: z.string().optional(),
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ name }) => toolResult(() => getDesignToken(name, opts)),
   );

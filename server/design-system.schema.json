@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "design-system.json",
-  "description": "Maps design intents to the components a project actually uses, and says where its design tokens live.",
+  "description": "Maps design intents to the components a project actually uses, and says where its design tokens live. Every section is optional, so a company can configure only its token source.",
   "type": "object",
-  "required": ["components"],
   "properties": {
     "$schema": { "type": "string" },
     "name": { "type": "string" },
     "components": {
       "type": "object",
+      "description": "Optional. Design intents mapped to components; not needed for token lookup.",
       "additionalProperties": {
         "type": "object",
         "required": ["package", "export"],
@@ -22,18 +22,35 @@
       }
     },
     "tokens": {
-      "type": "object",
-      "description": "Where the project's design tokens are defined.",
-      "required": ["files"],
-      "properties": {
-        "files": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "string", "minLength": 1 },
-          "description": "Token files in W3C design-token JSON (leaves have a $value), relative to this config file. A token's name is its dotted path, e.g. color.primary."
+      "description": "Where the design tokens come from: local files or one HTTPS URL, both in W3C design-token JSON (leaves have a $value). A token's name is its dotted path, e.g. color.primary.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["files"],
+          "properties": {
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Token files, relative to this config file: W3C token JSON, or Markdown design guides (.md) whose YAML front matter defines colors, typography, rounded and spacing."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["url"],
+          "properties": {
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "description": "HTTPS URL that returns the token JSON itself (a raw file, not a documentation page). Fetched on every call."
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     }
   },
   "additionalProperties": false

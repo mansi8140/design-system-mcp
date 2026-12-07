@@ -10,7 +10,8 @@
   },
   "tokens": {
     "files": [
-      "src/tokens.json"
+      "src/tokens.json",
+      "american-airlines.design.md"
     ]
   }
 }
