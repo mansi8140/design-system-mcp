@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "server/dist/index.js",
+        "--project",
+        "examples/react"
+      ],
+      "env": {}
+    }
+  }
+}

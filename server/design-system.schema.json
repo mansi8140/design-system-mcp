@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "design-system.json",
+  "description": "Maps design intents to the components a project actually uses.",
+  "type": "object",
+  "required": ["components"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string" },
+    "components": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["package", "export"],
+        "properties": {
+          "package": { "type": "string", "description": "npm package the component comes from, e.g. @mantine/core" },
+          "export": { "type": "string", "description": "Exported name, e.g. Button" },
+          "default": { "type": "boolean", "description": "True if the component is the package's default export" },
+          "description": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

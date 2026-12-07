@@ -1,0 +1,11 @@
+{
+  "$schema": "../../server/design-system.schema.json",
+  "name": "Example (Mantine)",
+  "components": {
+    "primary-action": {
+      "package": "@mantine/core",
+      "export": "Button",
+      "description": "The main call to action on a screen."
+    }
+  }
+}
