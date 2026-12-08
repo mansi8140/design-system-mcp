@@ -129,7 +129,7 @@ intent names, add a `design-system.json` to your project; see the
 
 | Path | What it is |
 |---|---|
-| [`server/`](server) | The MCP server (TypeScript, stdio). Sources in [`server/src`](server/src), end-to-end tests in [`server/test`](server/test). |
+| [`server/`](server) | The MCP server (TypeScript, stdio). Sources in [`server/src`](server/src) (start with its [reading order](server/src/README.md)), end-to-end tests in [`server/test`](server/test). |
 | [`examples/react/`](examples/react) | A React + Mantine app with a [`design-system.json`](examples/react/design-system.json), a token file and an example design guide. |
 | [`docs/`](docs) | How the server works, and the full reference. |
 | [`.mcp.json`](.mcp.json) | Registers the server with Claude Code for this repo, against `examples/react`. |

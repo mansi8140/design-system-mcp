@@ -17,32 +17,33 @@ UI library's code.
 
 ## Reading order
 
-Each file is short; reading them in this order follows a request from start to finish.
+Each file is short; reading them in this order follows a request from start to finish. [`server/src/README.md`](../server/src/README.md) lists every source file in the same order, with its size.
 
 1. [`.mcp.json`](../.mcp.json): how Claude Code starts the server for this repo (`node server/dist/index.js --project examples/react`).
 2. [`examples/react/design-system.json`](../examples/react/design-system.json): the example project's settings: one UI library, one named intent, two token files.
 3. [`server/src/index.ts`](../server/src/index.ts): reads the command-line flags, checks them, and starts the server.
-4. [`server/src/server.ts`](../server/src/server.ts): registers the four tools and the review prompt; `toolResult` turns any error into a tool error the agent can read.
-5. [`server/src/config.ts`](../server/src/config.ts): `loadConfig` reads `design-system.json`, applies flags on top, and validates the result.
-6. Tokens: [`server/src/tokens.ts`](../server/src/tokens.ts) (the token tools), [`server/src/designMd.ts`](../server/src/designMd.ts) (Markdown design guides), [`server/src/fetchUrl.ts`](../server/src/fetchUrl.ts) (HTTPS fetching shared with the catalog and Storybook).
-7. Components: [`server/src/components.ts`](../server/src/components.ts) (the component tools), [`server/src/componentSources.ts`](../server/src/componentSources.ts) (merges every component source), [`server/src/npmLibrary.ts`](../server/src/npmLibrary.ts) (finds components in a package's `.d.ts` files), [`server/src/storybook.ts`](../server/src/storybook.ts) (docs links), [`server/src/packages.ts`](../server/src/packages.ts) (installed versions).
-8. [`server/src/prompts.ts`](../server/src/prompts.ts): the text of the Figma review prompt.
-9. Tests, which show each behavior end to end: start with [`server/test/get_design_token.test.mjs`](../server/test/get_design_token.test.mjs) and [`server/test/resolve_component.test.mjs`](../server/test/resolve_component.test.mjs).
+4. [`server/src/server.ts`](../server/src/server.ts): creates the server, then registers the tools and the prompt.
+5. [`server/src/tools.ts`](../server/src/tools.ts): the four tools, their schemas, and the lookup function each one calls; `toolResult` turns any error into a tool error the agent can read.
+6. [`server/src/config.ts`](../server/src/config.ts): `loadConfig` reads `design-system.json`, applies flags on top, and validates the result.
+7. Tokens: [`server/src/tokens/tokens.ts`](../server/src/tokens/tokens.ts) (the token tools), [`server/src/tokens/designMd.ts`](../server/src/tokens/designMd.ts) (Markdown design guides), [`server/src/shared/fetchUrl.ts`](../server/src/shared/fetchUrl.ts) (HTTPS fetching shared with the catalog and Storybook).
+8. Components: [`server/src/components/components.ts`](../server/src/components/components.ts) (the component tools), [`server/src/components/componentSources.ts`](../server/src/components/componentSources.ts) (merges every component source), [`server/src/components/npmLibrary.ts`](../server/src/components/npmLibrary.ts) (finds components in a package's `.d.ts` files), [`server/src/components/storybook.ts`](../server/src/components/storybook.ts) (docs links), [`server/src/components/packages.ts`](../server/src/components/packages.ts) (installed versions).
+9. [`server/src/prompts.ts`](../server/src/prompts.ts): the Figma review prompt's text and registration.
+10. Tests, which show each behavior end to end: start with [`server/test/get_design_token.test.mjs`](../server/test/get_design_token.test.mjs) and [`server/test/resolve_component.test.mjs`](../server/test/resolve_component.test.mjs).
 
-[`server/src/errors.ts`](../server/src/errors.ts) holds `ResolveError`, the error type whose message is shown to the agent.
+The [`server/src/shared/`](../server/src/shared) folder holds what both sides use: `ResolveError` in [`errors.ts`](../server/src/shared/errors.ts), the error type whose message is shown to the agent, and HTTPS fetching in [`fetchUrl.ts`](../server/src/shared/fetchUrl.ts).
 
 ## A token lookup, step by step
 
 You ask Claude Code: *"What color should primary buttons use?"*
 
 1. **The agent picks a tool (agent).** From the tool descriptions, Claude decides to call `get_design_token` with `{ "name": "colors.primary" }`. If it doesn't know the name yet, it may call `list_design_tokens` first. Depending on your Claude Code permission settings, you may be asked to allow the call.
-2. **The call reaches the server (automatic).** Claude Code sends the call over stdio. The handler in [`server.ts`](../server/src/server.ts) calls `getDesignToken` in [`tokens.ts`](../server/src/tokens.ts), wrapped in `toolResult`.
+2. **The call reaches the server (automatic).** Claude Code sends the call over stdio. The handler in [`tools.ts`](../server/src/tools.ts) calls `getDesignToken` in [`tokens.ts`](../server/src/tokens/tokens.ts), wrapped in `toolResult`.
 3. **The settings are read (automatic).** `loadConfigured` calls `loadConfig` in [`config.ts`](../server/src/config.ts), which reads [`examples/react/design-system.json`](../examples/react/design-system.json) from disk on this call, applies any `--tokens-url` or `--library` flag, and validates it. Its `tokens` setting lists `src/tokens.json` and `example.design.md`.
 4. **The token sources are read (automatic).** `loadFiles` reads each file, relative to the config file:
    - `src/tokens.json` is W3C token JSON: `collect` walks it and records `color.primary`.
-   - `example.design.md` ends in `.md`, so `parseDesignMd` in [`designMd.ts`](../server/src/designMd.ts) reads its YAML front matter (`colors`, `typography`, `rounded`, `spacing`). The value of `colors.primary` comes from the front matter; its description comes from the guide's **Primary** bullet, which refers to `{colors.primary}`.
+   - `example.design.md` ends in `.md`, so `parseDesignMd` in [`designMd.ts`](../server/src/tokens/designMd.ts) reads its YAML front matter (`colors`, `typography`, `rounded`, `spacing`). The value of `colors.primary` comes from the front matter; its description comes from the guide's **Primary** bullet, which refers to `{colors.primary}`.
 
-   Each token is stored with its source: the file path relative to the project, or the URL when `tokens.url` is used (then `loadUrl` fetches it through [`fetchUrl.ts`](../server/src/fetchUrl.ts)). A name defined twice is an error.
+   Each token is stored with its source: the file path relative to the project, or the URL when `tokens.url` is used (then `loadUrl` fetches it through [`fetchUrl.ts`](../server/src/shared/fetchUrl.ts)). A name defined twice is an error.
 5. **The token is looked up (automatic).** `getDesignToken` finds `colors.primary`. An unknown name becomes an error listing the known names; a composite value (such as a typography style) becomes an error saying it isn't supported yet.
 6. **The result goes back (automatic).** `toolResult` returns it as JSON text and as `structuredContent`:
 
@@ -65,13 +66,13 @@ Nothing is cached: edit `example.design.md` and the next call returns the new va
 You ask: *"Which Button should I import?"*
 
 1. **The agent picks a tool (agent).** Claude calls `resolve_component` with `{ "intent": "Button" }`. (`list_components` with a `query` is the browsing alternative.)
-2. **The call reaches the server (automatic).** The handler in [`server.ts`](../server/src/server.ts) calls `resolveComponent` in [`components.ts`](../server/src/components.ts).
-3. **All component sources are merged (automatic).** `resolveComponent` calls `loadCatalog` in [`componentSources.ts`](../server/src/componentSources.ts), which reads the settings with `loadConfig` and builds one map from intent to component, lowest priority first:
-   1. **The library.** The example sets `"library": "@mantine/core"`, so `discoverNpmLibrary` in [`npmLibrary.ts`](../server/src/npmLibrary.ts) finds the package in `examples/react/node_modules`, opens the type entry point named in its `package.json` (for Mantine, `lib/index.d.mts`), follows its `export` statements through the package's `.d.ts` files, and keeps the exports whose declared type is a React component: 308 of them. Each is keyed by its name in kebab-case (`Button` → `button`). The result is cached per installed version. A Storybook, if configured, would add `docs` links here through [`storybook.ts`](../server/src/storybook.ts).
+2. **The call reaches the server (automatic).** The handler in [`tools.ts`](../server/src/tools.ts) calls `resolveComponent` in [`components.ts`](../server/src/components/components.ts).
+3. **All component sources are merged (automatic).** `resolveComponent` calls `loadCatalog` in [`componentSources.ts`](../server/src/components/componentSources.ts), which reads the settings with `loadConfig` and builds one map from intent to component, lowest priority first:
+   1. **The library.** The example sets `"library": "@mantine/core"`, so `discoverNpmLibrary` in [`npmLibrary.ts`](../server/src/components/npmLibrary.ts) finds the package in `examples/react/node_modules`, opens the type entry point named in its `package.json` (for Mantine, `lib/index.d.mts`), follows its `export` statements through the package's `.d.ts` files, and keeps the exports whose declared type is a React component: 308 of them. Each is keyed by its name in kebab-case (`Button` → `button`). The result is cached per installed version. A Storybook, if configured, would add `docs` links here through [`storybook.ts`](../server/src/components/storybook.ts).
    2. **A catalog URL**, if `catalog.url` is set (not in the example).
    3. **Inline `components`** from `design-system.json`: here `primary-action` → `Button`.
 4. **The query is matched (automatic).** `Button` is not a key, so `toIntent` turns it into `button`, which the library provided.
-5. **The installed version is read (automatic).** `resolveEntry` calls `getInstalledVersion` in [`packages.ts`](../server/src/packages.ts), which walks up from the project to the nearest `node_modules/@mantine/core/package.json`, as Node would, and reads its `version`. It builds the import statement from the mapping (named or default export).
+5. **The installed version is read (automatic).** `resolveEntry` calls `getInstalledVersion` in [`packages.ts`](../server/src/components/packages.ts), which walks up from the project to the nearest `node_modules/@mantine/core/package.json`, as Node would, and reads its `version`. It builds the import statement from the mapping (named or default export).
 6. **The result goes back (automatic):**
 
    ```json

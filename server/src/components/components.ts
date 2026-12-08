@@ -1,6 +1,6 @@
 import { loadCatalog, toIntent, type CatalogEntry } from './componentSources.js';
-import type { ComponentMapping, ConfigSource } from './config.js';
-import { ResolveError } from './errors.js';
+import type { ComponentMapping, ConfigSource } from '../config.js';
+import { ResolveError } from '../shared/errors.js';
 import { getInstalledVersion } from './packages.js';
 
 type Opts = ConfigSource;

@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { ResolveError } from './errors.js';
-import { fetchHttpsText } from './fetchUrl.js';
+import { ResolveError } from '../shared/errors.js';
+import { fetchHttpsText } from '../shared/fetchUrl.js';
 
 /**
  * Reads a published Storybook's index (index.json, Storybook 7+; or

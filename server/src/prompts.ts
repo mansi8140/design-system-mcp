@@ -1,6 +1,8 @@
-import { loadCatalog } from './componentSources.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { loadCatalog } from './components/componentSources.js';
 import type { ConfigSource } from './config.js';
-import { listTokenNames } from './tokens.js';
+import { listTokenNames } from './tokens/tokens.js';
 
 /** The flags that override the config file, for the prompt's header. */
 function describeFlags(opts: ConfigSource): string {
@@ -82,4 +84,28 @@ Work through these steps in order.
 - Run accessibility checks on the changed screen. Use the project's own accessibility tests if it has them. Otherwise run Playwright with axe-core against a local preview of the build, with the tooling installed outside the project so its dependencies don't change.
 - For each changed interactive element verify: its role, that its accessible name matches the agreed label, that it can be reached with Tab, that it shows a visible focus indicator, and that its text contrast meets WCAG AA.
 - Report what passed, what failed with suggested fixes, and the files changed. Don't commit unless asked.`;
+}
+
+/** Registers the review_figma_frame prompt, which returns reviewFigmaFramePrompt's text as one user message. */
+export function registerPrompts(server: McpServer, opts: ConfigSource): void {
+  server.registerPrompt(
+    'review_figma_frame',
+    {
+      title: 'Review Figma frame',
+      description:
+        "Read a Figma frame, match it to the project's mapped components and tokens, and propose changes. " +
+        'Waits for approval before editing, then builds and runs accessibility checks.',
+      argsSchema: {
+        figma_url: z.string().min(1).describe('Link to the Figma frame, including its node-id'),
+      },
+    },
+    async ({ figma_url }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: { type: 'text', text: await reviewFigmaFramePrompt(figma_url.trim(), opts) },
+        },
+      ],
+    }),
+  );
 }

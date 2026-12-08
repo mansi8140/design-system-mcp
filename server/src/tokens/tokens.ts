@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { loadConfig, type ConfigSource, type TokenSources } from './config.js';
+import { loadConfig, type ConfigSource, type TokenSources } from '../config.js';
 import { parseDesignMd } from './designMd.js';
-import { fetchHttpsText } from './fetchUrl.js';
-import { ResolveError } from './errors.js';
+import { fetchHttpsText } from '../shared/fetchUrl.js';
+import { ResolveError } from '../shared/errors.js';
 
 export interface ResolvedToken {
   name: string;

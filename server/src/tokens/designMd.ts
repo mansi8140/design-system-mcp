@@ -1,5 +1,5 @@
 import { parse as parseYaml } from 'yaml';
-import { ResolveError } from './errors.js';
+import { ResolveError } from '../shared/errors.js';
 
 /**
  * Token groups a design guide's YAML front matter can define, and the W3C

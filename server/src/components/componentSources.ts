@@ -6,11 +6,11 @@ import {
   type ComponentMapping,
   type ConfigSource,
   type DesignSystemConfig,
-} from './config.js';
-import { fetchHttpsText } from './fetchUrl.js';
+} from '../config.js';
+import { fetchHttpsText } from '../shared/fetchUrl.js';
 import { discoverNpmLibrary, LibraryError } from './npmLibrary.js';
 import { loadStorybook, storybookBase, type StorybookComponent } from './storybook.js';
-import { ResolveError } from './errors.js';
+import { ResolveError } from '../shared/errors.js';
 
 export interface CatalogEntry {
   mapping: ComponentMapping;
