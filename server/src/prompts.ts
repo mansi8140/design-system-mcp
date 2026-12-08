@@ -1,4 +1,4 @@
-import { loadCatalog } from './catalog.js';
+import { loadCatalog } from './componentSources.js';
 import type { ConfigSource } from './config.js';
 import { listTokenNames } from './tokens.js';
 

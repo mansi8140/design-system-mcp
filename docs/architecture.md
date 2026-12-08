@@ -25,7 +25,7 @@ Each file is short; reading them in this order follows a request from start to f
 4. [`server/src/server.ts`](../server/src/server.ts): registers the four tools and the review prompt; `toolResult` turns any error into a tool error the agent can read.
 5. [`server/src/config.ts`](../server/src/config.ts): `loadConfig` reads `design-system.json`, applies flags on top, and validates the result.
 6. Tokens: [`server/src/tokens.ts`](../server/src/tokens.ts) (the token tools), [`server/src/designMd.ts`](../server/src/designMd.ts) (Markdown design guides), [`server/src/fetchUrl.ts`](../server/src/fetchUrl.ts) (HTTPS fetching shared with the catalog and Storybook).
-7. Components: [`server/src/resolve.ts`](../server/src/resolve.ts) (the component tools), [`server/src/catalog.ts`](../server/src/catalog.ts) (merges every component source), [`server/src/npmLibrary.ts`](../server/src/npmLibrary.ts) (finds components in a package's `.d.ts` files), [`server/src/storybook.ts`](../server/src/storybook.ts) (docs links), [`server/src/packages.ts`](../server/src/packages.ts) (installed versions).
+7. Components: [`server/src/components.ts`](../server/src/components.ts) (the component tools), [`server/src/componentSources.ts`](../server/src/componentSources.ts) (merges every component source), [`server/src/npmLibrary.ts`](../server/src/npmLibrary.ts) (finds components in a package's `.d.ts` files), [`server/src/storybook.ts`](../server/src/storybook.ts) (docs links), [`server/src/packages.ts`](../server/src/packages.ts) (installed versions).
 8. [`server/src/prompts.ts`](../server/src/prompts.ts): the text of the Figma review prompt.
 9. Tests, which show each behavior end to end: start with [`server/test/get_design_token.test.mjs`](../server/test/get_design_token.test.mjs) and [`server/test/resolve_component.test.mjs`](../server/test/resolve_component.test.mjs).
 
@@ -65,8 +65,8 @@ Nothing is cached: edit `example.design.md` and the next call returns the new va
 You ask: *"Which Button should I import?"*
 
 1. **The agent picks a tool (agent).** Claude calls `resolve_component` with `{ "intent": "Button" }`. (`list_components` with a `query` is the browsing alternative.)
-2. **The call reaches the server (automatic).** The handler in [`server.ts`](../server/src/server.ts) calls `resolveComponent` in [`resolve.ts`](../server/src/resolve.ts).
-3. **All component sources are merged (automatic).** `resolveComponent` calls `loadCatalog` in [`catalog.ts`](../server/src/catalog.ts), which reads the settings with `loadConfig` and builds one map from intent to component, lowest priority first:
+2. **The call reaches the server (automatic).** The handler in [`server.ts`](../server/src/server.ts) calls `resolveComponent` in [`components.ts`](../server/src/components.ts).
+3. **All component sources are merged (automatic).** `resolveComponent` calls `loadCatalog` in [`componentSources.ts`](../server/src/componentSources.ts), which reads the settings with `loadConfig` and builds one map from intent to component, lowest priority first:
    1. **The library.** The example sets `"library": "@mantine/core"`, so `discoverNpmLibrary` in [`npmLibrary.ts`](../server/src/npmLibrary.ts) finds the package in `examples/react/node_modules`, opens the type entry point named in its `package.json` (for Mantine, `lib/index.d.mts`), follows its `export` statements through the package's `.d.ts` files, and keeps the exports whose declared type is a React component: 308 of them. Each is keyed by its name in kebab-case (`Button` → `button`). The result is cached per installed version. A Storybook, if configured, would add `docs` links here through [`storybook.ts`](../server/src/storybook.ts).
    2. **A catalog URL**, if `catalog.url` is set (not in the example).
    3. **Inline `components`** from `design-system.json`: here `primary-action` → `Button`.

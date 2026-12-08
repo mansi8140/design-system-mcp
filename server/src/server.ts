@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ConfigSource } from './config.js';
 import { z } from 'zod';
-import { listComponents, resolveComponent } from './resolve.js';
+import { listComponents, resolveComponent } from './components.js';
 import { getDesignToken, listDesignTokens } from './tokens.js';
 import { reviewFigmaFramePrompt } from './prompts.js';
 
