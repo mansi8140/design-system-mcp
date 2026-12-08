@@ -324,7 +324,7 @@ names, for example:
 ```yaml
 ---
 colors:
-  primary: "#0078d2"
+  primary: "#2b6cb0"
 rounded:
   sm: "4px"
 ---
@@ -334,14 +334,17 @@ The tokens get the guide's own reference names (`colors.primary`, as the guide
 writes `{colors.primary}`). The `colors`, `typography`, `rounded` and `spacing`
 groups are read, typed `color`, `typography`, `dimension` and `dimension`. Other
 front-matter keys, such as `components` and `seo`, are ignored. A bullet in the prose
-such as ``- **AA Blue** (`{colors.primary}` — #0078d2): …`` becomes that token's
+such as ``- **Primary** (`{colors.primary}` — #2b6cb0): …`` becomes that token's
 description; the value always comes from the front matter. A `.md` file with no
 front matter, or none of those groups, is an error. A guide can also be given as
 `tokens.url`, for example a raw GitHub link to the `.md` file:
 
 ```json
-{ "tokens": { "url": "https://raw.githubusercontent.com/<org>/<repo>/main/american-airlines.design.md" } }
+{ "tokens": { "url": "https://raw.githubusercontent.com/<org>/<repo>/main/design-guide.md" } }
 ```
+
+[`examples/react/example.design.md`](examples/react/example.design.md) is a
+complete, fictional guide in this layout that you can copy as a starting point.
 
 A name defined in two files is an error. Aliases (`"{color.blue.6}"`) and composite
 values (shadows, typography) are not resolved yet.
@@ -366,53 +369,74 @@ The server is registered for Claude Code in `.mcp.json` (project scope). The fir
 run `claude` in this repo, approve the `design-system` server when Claude asks. Paths in
 `.mcp.json` are relative, so start `claude` from the repo root.
 
+### Try it locally
+
+The repo's `.mcp.json` runs the built server against [`examples/react`](examples/react),
+whose [`design-system.json`](examples/react/design-system.json) reads tokens from
+`src/tokens.json` and from [`example.design.md`](examples/react/example.design.md)
+(a small, fictional design guide), and discovers components from the installed
+`@mantine/core`:
+
+```json
+{
+  "library": "@mantine/core",
+  "components": { "primary-action": { "package": "@mantine/core", "export": "Button" } },
+  "tokens": { "files": ["src/tokens.json", "example.design.md"] }
+}
+```
+
+After [Setup](#setup), start `claude` from the repo root and ask, for example,
+"What is `colors.primary`, and which Button should I import?". Claude calls
+`get_design_token`, which returns `#2b6cb0` with `source: "example.design.md"`,
+and `resolve_component`, which returns `import { Button } from '@mantine/core';`
+with the version installed in `examples/react/node_modules`.
+
 ## Using it in your own project from `.mcp.json`
 
 A team can configure the server entirely from Claude Code's `.mcp.json`, with no
-`design-system.json`. Once the package is published as
-`@mansi8140/design-system-mcp`, use `"command": "npx"` with
-`"args": ["-y", "@mansi8140/design-system-mcp@0.1.0", ...flags]` (see
-[`server/README.md`](server/README.md)). Until then, build the server once (see
-[Setup](#setup)) and add this to the `.mcp.json` at the root of **your** project,
-replacing the path with where you cloned this repo:
+`design-system.json`: give it your token URL, your UI package, or both.
+
+Once the package is published as `@mansi8140/design-system-mcp`, add this to the
+`.mcp.json` at the root of **your** project, replacing the two placeholders:
 
 ```json
 {
   "mcpServers": {
     "design-system": {
       "type": "stdio",
-      "command": "node",
+      "command": "npx",
       "args": [
-        "/absolute/path/to/design-system-mcp/server/dist/index.js",
-        "--project", ".",
-        "--tokens-url", "https://www.shadcn.io/design/american-airlines/raw",
-        "--library", "@mantine/core"
+        "-y",
+        "@mansi8140/design-system-mcp@0.1.0",
+        "--tokens-url", "<YOUR_TOKEN_URL>",
+        "--library", "<YOUR_UI_PACKAGE>"
       ]
     }
   }
 }
 ```
 
-Start `claude` from your project's root, so `--project .` is your project (it is
-also the default when `--project` is left out). Then:
+Until then, build the server once (see [Setup](#setup)) and use
+`"command": "node"` with `"/absolute/path/to/design-system-mcp/server/dist/index.js"`
+as the first argument instead of `-y` and the package name.
 
-- `--tokens-url` is where the design tokens come from: an HTTPS URL that returns W3C
-  design-token JSON or a Markdown design guide (DESIGN.md). Tokens are read from
-  it on every call; `get_design_token` returns each value with this URL as its `source`.
-- `--library` is the npm package of the UI library **installed in your project**
-  (`npm install @mantine/core` first). Its components and their exact installed
-  versions are read from your project's `node_modules`.
+| Placeholder | Replace with | Example |
+|---|---|---|
+| `<YOUR_TOKEN_URL>` | An HTTPS URL that returns your design tokens: W3C design-token JSON, or a Markdown design guide (DESIGN.md) such as a raw link to a file like [`example.design.md`](examples/react/example.design.md). It must return the raw file, not a documentation page. | `https://raw.githubusercontent.com/<org>/<repo>/main/design-guide.md` |
+| `<YOUR_UI_PACKAGE>` | The npm package of the UI library **installed in your project** (`npm install` it first). | `@mantine/core` |
 
-Use either flag alone, or both. Each flag needs nothing else.
+Use either flag alone, or both; leave out the one you don't need. Start `claude`
+from your project's root: the server looks for your UI package in that folder's
+`node_modules` (pass `--project <dir>` to use another folder).
 
-**The two sources are independent.** The token URL above is an AA-inspired
-design guide published on shadcn.io, not an official American Airlines file,
-and Mantine is a general-purpose React library with no connection to American
-Airlines or to that guide. The server reports both side by side: for example,
-`colors.primary` is `#0078d2` from the guide, while Mantine's `Button` keeps
-Mantine's own default theme until your app applies the guide's values (for
-example through `MantineProvider`'s theme). Swap in your own token URL and
-your own installed library the same way.
+- Tokens are read from the URL on every call; `get_design_token` returns each
+  value with the URL as its `source`.
+- Components and their exact installed versions come from your project's
+  `node_modules`; the library's code is never run.
+
+The token source and the UI library are separate inputs. The server reports
+both side by side but does not apply your tokens to the library's theme; your
+app does that (for example through the library's theme provider).
 
 ### Flags and a config file together
 
@@ -429,3 +453,14 @@ file (see [Onboarding a company's component library](#onboarding-a-companys-comp
 An invalid flag (a non-HTTPS URL, or something that is not an npm package name)
 stops the server at startup with a message naming the flag; run
 `node server/dist/index.js --help` for the full usage.
+
+## Trademarks and third-party software
+
+Library and product names in this README, such as Mantine, Primer, Carbon and
+Storybook, are used only to show which packages and formats the server works
+with. They belong to their owners, who are not affiliated with this project and
+do not endorse it. The example design guide and its values are fictional.
+
+This project's own code is released under the [MIT License](LICENSE). Its npm
+dependencies are distributed under their own licenses, which are included in
+their packages when installed.

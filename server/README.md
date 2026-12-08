@@ -12,8 +12,8 @@ Requires Node.js 20 or later.
 
 ## Use it in Claude Code
 
-Add this to the `.mcp.json` at the root of your project, and start `claude` from
-that folder:
+Add this to the `.mcp.json` at the root of your project, replace the two
+placeholders, and start `claude` from that folder:
 
 ```json
 {
@@ -24,21 +24,59 @@ that folder:
       "args": [
         "-y",
         "@mansi8140/design-system-mcp@0.1.0",
-        "--tokens-url", "https://www.shadcn.io/design/american-airlines/raw",
-        "--library", "@mantine/core"
+        "--tokens-url", "<YOUR_TOKEN_URL>",
+        "--library", "<YOUR_UI_PACKAGE>"
       ]
     }
   }
 }
 ```
 
-- `--tokens-url`: an HTTPS URL returning W3C design-token JSON or a DESIGN.md guide.
-- `--library`: the npm package of the UI library **installed in your project**
-  (run `npm install @mantine/core` first). Versions come from your `node_modules`.
+| Placeholder | Replace with | Example |
+|---|---|---|
+| `<YOUR_TOKEN_URL>` | An HTTPS URL that returns your design tokens as W3C design-token JSON or a Markdown design guide (DESIGN.md). It must return the raw file, not a documentation page. | `https://raw.githubusercontent.com/<org>/<repo>/main/design-guide.md` |
+| `<YOUR_UI_PACKAGE>` | The npm package of the UI library **installed in your project** (`npm install` it first). Versions come from your `node_modules`. | `@mantine/core` |
 
-Use either flag alone, or both. The two are independent sources: the example URL
-is an AA-inspired guide published on shadcn.io (not an official American Airlines
-file), and Mantine is a general-purpose React library unrelated to it.
+Use either flag alone, or both. The token source and the UI library are separate
+inputs: the server reports both, but does not apply your tokens to the library's
+theme.
+
+## Try it with a local design guide
+
+To try the server before publishing a token URL, save a guide next to your
+`package.json` as `design-guide.md`:
+
+```markdown
+---
+name: "Example Design System"
+colors:
+  primary: "#2b6cb0"
+  accent: "#c05621"
+rounded:
+  sm: "4px"
+spacing:
+  md: "16px"
+---
+
+- **Primary** (`{colors.primary}` — #2b6cb0): the color of primary buttons and links.
+```
+
+Then add a `design-system.json` beside it that names the guide and your installed
+UI package:
+
+```json
+{
+  "tokens": { "files": ["design-guide.md"] },
+  "library": "@mantine/core"
+}
+```
+
+and use the `.mcp.json` entry above without the two flags (`"args": ["-y",
+"@mansi8140/design-system-mcp@0.1.0"]`). `get_design_token` for `colors.primary`
+then returns `#2b6cb0` with `source: "design-guide.md"` and the description
+"Primary: the color of primary buttons and links."; `resolve_component` for
+`Button` returns its import and the installed version. The values in this guide
+are fictional.
 
 ## Options
 
@@ -80,3 +118,13 @@ setting.
 
 A component whose package is not installed is still listed, with `"installed": false`
 and `"version": null`.
+
+## Trademarks
+
+Library and product names used here, such as Mantine, Primer and Storybook, only
+show which packages and formats the server works with. They belong to their
+owners, who are not affiliated with this project and do not endorse it.
+
+## License
+
+MIT. Dependencies are distributed under their own licenses.

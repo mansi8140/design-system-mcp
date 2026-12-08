@@ -15,7 +15,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverJs = path.resolve(here, '../dist/index.js');
-const repoGuide = path.resolve(here, '../../examples/react/american-airlines.design.md');
+const repoGuide = path.resolve(here, '../../examples/react/example.design.md');
 
 /** A UI library as npm installs it: package.json plus type declarations. */
 const ACME_UI = {
@@ -30,6 +30,7 @@ export declare function useAcme(): void;
 let dir;
 let server;
 let guideUrl;
+let primary;
 
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'ds-mcp-flags-'));
@@ -41,15 +42,17 @@ before(async () => {
     '-addext', 'subjectAltName=DNS:localhost',
   ], { stdio: 'ignore' });
   const guide = await readFile(repoGuide, 'utf8');
+  // Expected value comes from the guide's own front matter, not a copy in the test.
+  primary = /^colors:\n(?:  .*\n)*?  primary: "(#[0-9a-f]{6})"$/m.exec(guide)[1];
   server = https.createServer({ key: await readFile(key), cert: await readFile(cert) }, (req, res) => {
-    // Served the way https://www.shadcn.io/design/<name>/raw serves a DESIGN.md guide.
-    if (req.url === '/design/american-airlines/raw') {
+    // A DESIGN.md guide served as text/markdown from a path without a .md extension.
+    if (req.url === '/design/example/raw') {
       return void res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8' }).end(guide);
     }
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  guideUrl = `https://localhost:${server.address().port}/design/american-airlines/raw`;
+  guideUrl = `https://localhost:${server.address().port}/design/example/raw`;
 });
 
 after(async () => {
@@ -96,7 +99,7 @@ test('URL only: --tokens-url serves tokens with no design-system.json', async (t
 
   const token = await call(client, 'get_design_token', { name: 'colors.primary' });
   assert.equal(token.isError, undefined, token.content?.[0]?.text);
-  assert.equal(token.structuredContent.value, '#0078d2');
+  assert.equal(token.structuredContent.value, primary);
   assert.equal(token.structuredContent.source, guideUrl);
 
   const list = await call(client, 'list_design_tokens', { prefix: 'colors' });
@@ -135,7 +138,7 @@ test('both flags: a token with its source URL and a component with its installed
   assert.equal(token.isError, undefined, token.content?.[0]?.text);
   assert.deepEqual(
     { value: token.structuredContent.value, source: token.structuredContent.source },
-    { value: '#0078d2', source: guideUrl },
+    { value: primary, source: guideUrl },
   );
 
   const button = await call(client, 'resolve_component', { intent: 'Button' });

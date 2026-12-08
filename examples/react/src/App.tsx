@@ -11,7 +11,7 @@ export function App() {
       {/* primary-action → Button (see design-system.json) */}
       <Group>
         <Button onClick={() => alert('Clicked')}>Primary action</Button>
-        <Button onClick={() => alert('Look up Booking')}>Look up Booking</Button>
+        <Button onClick={() => alert('View details')}>View details</Button>
       </Group>
     </Container>
   );

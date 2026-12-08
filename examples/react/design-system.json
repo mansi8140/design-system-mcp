@@ -12,7 +12,7 @@
   "tokens": {
     "files": [
       "src/tokens.json",
-      "american-airlines.design.md"
+      "example.design.md"
     ]
   }
 }

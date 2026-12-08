@@ -24,7 +24,7 @@ function frontMatter(text: string): string | undefined {
 
 /**
  * Descriptions from the guide's prose: list items shaped like
- *   - **AA Blue** (`{colors.primary}` — #0078d2): the single interactive voltage …
+ *   - **Primary** (`{colors.primary}` — #2b6cb0): the color of primary buttons …
  * keyed by token name ("colors.primary"). The value in the prose is ignored;
  * the front matter is the source of truth.
  */

@@ -19,7 +19,7 @@ const TOKENS = {
   color: {
     $type: 'color',
     brand: {
-      primary: { $value: '#005ea6', $description: 'Acme blue' },
+      primary: { $value: '#3a7d44', $description: 'Acme green' },
       secondary: { $value: '#ffb81c' },
     },
   },
@@ -31,24 +31,24 @@ const ROUTES = {
   // Raw file hosts (GitHub raw, S3) often serve JSON as text/plain.
   '/raw/tokens.json': ['text/plain; charset=utf-8', JSON.stringify(TOKENS)],
   '/docs/tokens': ['text/html; charset=utf-8', '<!DOCTYPE html><html><body><h1>Acme tokens</h1></body></html>'],
-  '/tokens.yaml': ['application/yaml', 'color:\n  primary: "#005ea6"\n'],
-  '/legacy.json': ['application/json', JSON.stringify({ color: { primary: { value: '#005ea6' } } })],
-  '/guides/northwind': ['text/markdown; charset=utf-8', null], // filled with OTHER_GUIDE below
+  '/tokens.yaml': ['application/yaml', 'color:\n  primary: "#3a7d44"\n'],
+  '/legacy.json': ['application/json', JSON.stringify({ color: { primary: { value: '#3a7d44' } } })],
+  '/guides/tealwave': ['text/markdown; charset=utf-8', null], // filled with OTHER_GUIDE below
 };
 
-// The committed AA-inspired guide, served the way raw.githubusercontent.com serves .md files.
-const AA_GUIDE_PATH = '/mansi8140/design-system-mcp/main/examples/react/american-airlines.design.md';
+// The example app's guide, served the way raw file hosts (e.g. raw.githubusercontent.com) serve .md files.
+const GUIDE_PATH = '/example-org/design/main/example.design.md';
 
 let dir;
-let aaGuide;
+let guide;
 let server;
 let base;
 
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'ds-mcp-tokens-'));
-  aaGuide = await readFile(path.join(example, 'american-airlines.design.md'), 'utf8');
-  ROUTES[AA_GUIDE_PATH] = ['text/plain; charset=utf-8', aaGuide];
-  ROUTES['/guides/northwind'][1] = OTHER_GUIDE;
+  guide = await readFile(path.join(example, 'example.design.md'), 'utf8');
+  ROUTES[GUIDE_PATH] = ['text/plain; charset=utf-8', guide];
+  ROUTES['/guides/tealwave'][1] = OTHER_GUIDE;
   const key = path.join(dir, 'key.pem');
   const cert = path.join(dir, 'cert.pem');
   execFileSync('openssl', [
@@ -123,10 +123,10 @@ test('get_design_token returns a URL token value with the URL as its source', as
   assert.equal(res.isError, undefined, res.content?.[0]?.text);
   assert.deepEqual(res.structuredContent, {
     name: 'color.brand.primary',
-    value: '#005ea6',
+    value: '#3a7d44',
     source: url,
     type: 'color',
-    description: 'Acme blue',
+    description: 'Acme green',
   });
 });
 
@@ -204,7 +204,7 @@ test('local token files still work through list_design_tokens', async () => {
   try {
     const res = await call(client, 'list_design_tokens');
     assert.equal(res.isError, undefined, res.content?.[0]?.text);
-    assert.deepEqual(res.structuredContent.sources, ['src/tokens.json', 'american-airlines.design.md']);
+    assert.deepEqual(res.structuredContent.sources, ['src/tokens.json', 'example.design.md']);
     assert.deepEqual(res.structuredContent.tokens[0], { name: 'color.primary', type: 'color' });
   } finally {
     await client.close();
@@ -215,7 +215,7 @@ test('local token files still work through list_design_tokens', async () => {
 // not depend on anything specific to the example guide.
 const OTHER_GUIDE = `---
 version: alpha
-name: "Northwind"
+name: "Tealwave"
 description: >-
   A teal brand.
 colors:
@@ -237,16 +237,16 @@ components:
 
 ## Colors
 
-- **Northwind Teal** (\`{colors.brand-teal}\` - #00796b): the action color.
+- **Tealwave Teal** (\`{colors.brand-teal}\` - #00796b): the action color.
 `;
 
 test('another Markdown guide in the same format is read with its own names', async (t) => {
-  const client = await connectWith(t, { tokens: { files: ['northwind.design.md'] } }, { 'northwind.design.md': OTHER_GUIDE });
+  const client = await connectWith(t, { tokens: { files: ['tealwave.design.md'] } }, { 'tealwave.design.md': OTHER_GUIDE });
 
   const list = await call(client, 'list_design_tokens');
   assert.equal(list.isError, undefined, list.content?.[0]?.text);
   assert.deepEqual(list.structuredContent, {
-    sources: ['northwind.design.md'],
+    sources: ['tealwave.design.md'],
     count: 5,
     tokens: [
       { name: 'colors.brand-teal', type: 'color' },
@@ -261,9 +261,9 @@ test('another Markdown guide in the same format is read with its own names', asy
   assert.deepEqual(res.structuredContent, {
     name: 'colors.brand-teal',
     value: '#00796b',
-    source: 'northwind.design.md',
+    source: 'tealwave.design.md',
     type: 'color',
-    description: 'Northwind Teal: the action color.',
+    description: 'Tealwave Teal: the action color.',
   });
 
   const composite = await call(client, 'get_design_token', { name: 'typography.body' });
@@ -273,7 +273,7 @@ test('another Markdown guide in the same format is read with its own names', asy
 
 test('a Markdown file without token front matter is rejected as unsupported', async (t) => {
   const client = await connectWith(t, { tokens: { files: ['notes.md', 'meta.md'] } }, {
-    'notes.md': '# Brand notes\n\nPrimary is #0078d2.\n',
+    'notes.md': '# Brand notes\n\nPrimary is #2b6cb0.\n',
     'meta.md': '---\nname: "Only metadata"\n---\n# Hi\n',
   });
   const res = await call(client, 'list_design_tokens');
@@ -286,25 +286,46 @@ test('a Markdown file without token front matter is rejected as unsupported', as
   assert.match(res2.content[0].text, /meta\.md is not in a supported design-guide format: its front matter defines none of colors, typography, rounded, spacing/);
 });
 
-test('acceptance: only the raw AA guide URL is configured; colors.primary comes from that URL', async (t) => {
-  const url = `${base}${AA_GUIDE_PATH}`;
+test('acceptance: only a raw guide URL is configured; every token group comes from that URL', async (t) => {
+  const url = `${base}${GUIDE_PATH}`;
   const client = await connectWith(t, { tokens: { url } });
 
+  // Expected value comes from the guide's own front matter, not a copy in the test.
+  const primary = /^colors:\n(?:  .*\n)*?  primary: "(#[0-9a-f]{6})"$/m.exec(guide)[1];
   const res = await call(client, 'get_design_token', { name: 'colors.primary' });
   assert.equal(res.isError, undefined, res.content?.[0]?.text);
-  assert.equal(res.structuredContent.value, '#0078d2');
-  assert.equal(res.structuredContent.source, url);
-  assert.equal(res.structuredContent.type, 'color');
-  // Same tokens as reading the guide from disk: the URL just hands the text to the same parser.
-  assert.match(aaGuide, /^  primary: "#0078d2"$/m);
+  assert.deepEqual(res.structuredContent, {
+    name: 'colors.primary',
+    value: primary,
+    source: url,
+    type: 'color',
+    description: 'Primary: the color of primary buttons, links and focus outlines.',
+  });
 
-  const list = await call(client, 'list_design_tokens', { prefix: 'colors' });
+  // All four token groups, each with its type; front-matter keys such as components are not tokens.
+  const list = await call(client, 'list_design_tokens');
   assert.deepEqual(list.structuredContent.sources, [url]);
-  assert.equal(list.structuredContent.count, 16);
+  const types = Object.fromEntries(list.structuredContent.tokens.map((x) => [x.name, x.type]));
+  assert.deepEqual(
+    Object.keys(types).filter((n) => !n.startsWith('colors.')),
+    ['rounded.md', 'rounded.sm', 'spacing.lg', 'spacing.md', 'spacing.sm', 'typography.body', 'typography.heading'],
+  );
+  assert.equal(types['rounded.sm'], 'dimension');
+  assert.equal(types['spacing.md'], 'dimension');
+  assert.equal(types['typography.heading'], 'typography');
+  assert.ok(!Object.keys(types).some((n) => n.startsWith('components.') || n.startsWith('name')));
+  const radius = await call(client, 'get_design_token', { name: 'rounded.sm' });
+  assert.deepEqual([radius.structuredContent.value, radius.structuredContent.source], ['4px', url]);
+
+  // Same tokens as reading the guide from disk: the URL just hands the text to the same parser.
+  const local = await connectWith(t, { tokens: { files: ['example.design.md'] } }, { 'example.design.md': guide });
+  const localList = await call(local, 'list_design_tokens');
+  assert.deepEqual(localList.structuredContent.tokens, list.structuredContent.tokens);
+  assert.deepEqual(localList.structuredContent.sources, ['example.design.md']);
 });
 
 test('a guide served as text/markdown is parsed even without a .md path', async (t) => {
-  const url = `${base}/guides/northwind`;
+  const url = `${base}/guides/tealwave`;
   const client = await connectWith(t, { tokens: { url } });
   const res = await call(client, 'get_design_token', { name: 'colors.brand-teal' });
   assert.equal(res.isError, undefined, res.content?.[0]?.text);

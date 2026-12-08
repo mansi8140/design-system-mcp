@@ -52,19 +52,19 @@ test('colors.primary is read from the Markdown design guide, with the guide as i
   t.after(() => client.close());
 
   // Expected value comes from the guide's own front matter, not a copy in the test.
-  const guide = await readFile(path.join(example, 'american-airlines.design.md'), 'utf8');
+  const guide = await readFile(path.join(example, 'example.design.md'), 'utf8');
   const primary = /^colors:\n(?:  .*\n)*?  primary: "(#[0-9a-f]{6})"$/m.exec(guide)[1];
 
   const list = await client.callTool({ name: 'list_design_tokens', arguments: { prefix: 'colors' } });
   assert.equal(list.isError, undefined, list.content?.[0]?.text);
-  assert.deepEqual(list.structuredContent.sources, ['src/tokens.json', 'american-airlines.design.md']);
+  assert.deepEqual(list.structuredContent.sources, ['src/tokens.json', 'example.design.md']);
   assert.ok(list.structuredContent.tokens.some((x) => x.name === 'colors.primary' && x.type === 'color'));
   assert.ok(list.structuredContent.tokens.every((x) => x.name.startsWith('colors.')));
 
   const res = await client.callTool({ name: 'get_design_token', arguments: { name: 'colors.primary' } });
   assert.equal(res.isError, undefined, res.content?.[0]?.text);
   assert.equal(res.structuredContent.value, primary);
-  assert.equal(res.structuredContent.source, 'american-airlines.design.md');
+  assert.equal(res.structuredContent.source, 'example.design.md');
   assert.equal(res.structuredContent.type, 'color');
-  assert.match(res.structuredContent.description, /^AA Blue: /);
+  assert.equal(res.structuredContent.description, 'Primary: the color of primary buttons, links and focus outlines.');
 });

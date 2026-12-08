@@ -12,6 +12,8 @@
     "storybook",
     "claude"
   ],
+  "license": "MIT",
+  "author": "Mansi Patel",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mansi8140/design-system-mcp.git",
