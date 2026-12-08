@@ -1,14 +1,11 @@
 import { loadCatalog, toIntent, type CatalogEntry } from './catalog.js';
-import type { ComponentMapping } from './config.js';
+import type { ComponentMapping, ConfigSource } from './config.js';
 import { ResolveError } from './errors.js';
 import { getInstalledVersion } from './packages.js';
 
 export { ResolveError };
 
-interface Opts {
-  projectRoot: string;
-  configPath: string;
-}
+type Opts = ConfigSource;
 
 interface ComponentBase {
   intent: string;
@@ -118,7 +115,8 @@ export async function listComponents(query: string | undefined, opts: Opts): Pro
       count: 0,
       components: [],
       message:
-        `${source} To connect a component library, add "library": "<npm package>" to ${opts.configPath} ` +
+        `${source} To connect a component library, pass --library <npm package> to the server, or add ` +
+        `"library": "<npm package>" to ${opts.configPath} ` +
         `(for example "library": "@mantine/core") and install that package in ${opts.projectRoot}; its components are ` +
         'listed from its type declarations. To name design intents yourself, add a "components" section, e.g. ' +
         '"components": { "primary-action": { "package": "@acme/ui", "export": "Button" } }, or "catalog": { "url": "https://..." } ' +

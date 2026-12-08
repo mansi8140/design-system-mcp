@@ -2,32 +2,59 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { defaultConfigPath } from './config.js';
+import { defaultConfigPath, validateOverrides, type ConfigOverrides } from './config.js';
 import { createServer } from './server.js';
 
-const USAGE = `Usage: design-system-mcp --project <dir> [--config <file>]
+const USAGE = `Usage: design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>] [--library <npm-package>]
 
-  --project  Project whose node_modules and mapping are used.
-             Defaults to $DESIGN_SYSTEM_PROJECT, then the current directory.
-  --config   Mapping file. Defaults to <project>/design-system.json.`;
+  --project     Project whose node_modules and config are used.
+                Defaults to $DESIGN_SYSTEM_PROJECT, then the current directory.
+  --config      Config file. Defaults to <project>/design-system.json.
+                Optional when --tokens-url or --library is given.
+  --tokens-url  HTTPS URL of the design tokens: W3C token JSON or a Markdown
+                design guide (DESIGN.md). Replaces "tokens" from the config file.
+  --library     npm package name of the UI library installed in the project,
+                e.g. @mantine/core. Replaces "library" from the config file.`;
 
-const { values } = parseArgs({
-  options: {
-    project: { type: 'string' },
-    config: { type: 'string' },
-    help: { type: 'boolean', short: 'h' },
-  },
-});
+let values;
+try {
+  ({ values } = parseArgs({
+    options: {
+      project: { type: 'string' },
+      config: { type: 'string' },
+      'tokens-url': { type: 'string' },
+      library: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  }));
+} catch (err) {
+  console.error(`${(err as Error).message}\n\n${USAGE}`);
+  process.exit(2);
+}
 
 if (values.help) {
   console.error(USAGE);
   process.exit(0);
 }
 
+const overrides: ConfigOverrides = {
+  ...(values['tokens-url'] !== undefined ? { tokensUrl: values['tokens-url'] } : {}),
+  ...(values.library !== undefined ? { library: values.library } : {}),
+};
+const invalid = validateOverrides(overrides);
+if (invalid) {
+  console.error(`design-system MCP server: ${invalid}\n\n${USAGE}`);
+  process.exit(2);
+}
+
 const projectRoot = path.resolve(values.project ?? process.env.DESIGN_SYSTEM_PROJECT ?? process.cwd());
 const configPath = values.config ? path.resolve(values.config) : defaultConfigPath(projectRoot);
 
-const server = createServer({ projectRoot, configPath });
+const server = createServer({ projectRoot, configPath, overrides });
 await server.connect(new StdioServerTransport());
 // stdout carries the protocol; log to stderr only.
-console.error(`design-system MCP server running (project: ${projectRoot}, config: ${configPath})`);
+const flags = Object.entries(overrides).map(([k, v]) => `${k}: ${v}`);
+console.error(
+  `design-system MCP server running (project: ${projectRoot}, config: ${configPath}` +
+    `${flags.length ? `, ${flags.join(', ')}` : ''})`,
+);

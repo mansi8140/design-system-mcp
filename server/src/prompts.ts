@@ -1,5 +1,16 @@
 import { loadCatalog } from './catalog.js';
+import type { ConfigSource } from './config.js';
 import { listTokenNames } from './tokens.js';
+
+/** The flags that override the config file, for the prompt's header. */
+function describeFlags(opts: ConfigSource): string {
+  const o = opts.overrides ?? {};
+  const flags = [
+    o.tokensUrl !== undefined ? `--tokens-url ${o.tokensUrl}` : null,
+    o.library !== undefined ? `--library ${o.library}` : null,
+  ].filter(Boolean);
+  return flags.length ? ` (if present), with server flags ${flags.join(', ')}` : '';
+}
 
 /**
  * Text for the review_figma_frame prompt. Everything project-specific comes
@@ -8,7 +19,7 @@ import { listTokenNames } from './tokens.js';
  */
 export async function reviewFigmaFramePrompt(
   figmaUrl: string,
-  opts: { projectRoot: string; configPath: string },
+  opts: ConfigSource,
 ): Promise<string> {
   let intents: string;
   let tokens: string;
@@ -34,7 +45,7 @@ export async function reviewFigmaFramePrompt(
 ${figmaUrl}
 
 Project: ${opts.projectRoot}
-Design system config: ${opts.configPath}
+Design system config: ${opts.configPath}${describeFlags(opts)}
 Mapped component intents (look up with resolve_component): ${intents}
 Design tokens (look up with get_design_token): ${tokens}
 

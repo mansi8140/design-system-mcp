@@ -365,3 +365,64 @@ The mapping is read again on every call, so you don't need to restart the server
 The server is registered for Claude Code in `.mcp.json` (project scope). The first time you
 run `claude` in this repo, approve the `design-system` server when Claude asks. Paths in
 `.mcp.json` are relative, so start `claude` from the repo root.
+
+## Using it in your own project from `.mcp.json`
+
+A team can configure the server entirely from Claude Code's `.mcp.json`, with no
+`design-system.json`. Build the server once (see [Setup](#setup)), then add this
+to the `.mcp.json` at the root of **your** project, replacing the path with where
+you cloned this repo:
+
+```json
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/absolute/path/to/design-system-mcp/server/dist/index.js",
+        "--project", ".",
+        "--tokens-url", "https://www.shadcn.io/design/american-airlines/raw",
+        "--library", "@mantine/core"
+      ]
+    }
+  }
+}
+```
+
+Start `claude` from your project's root, so `--project .` is your project (it is
+also the default when `--project` is left out). Then:
+
+- `--tokens-url` is where the design tokens come from: an HTTPS URL that returns W3C
+  design-token JSON or a Markdown design guide (DESIGN.md). Tokens are read from
+  it on every call; `get_design_token` returns each value with this URL as its `source`.
+- `--library` is the npm package of the UI library **installed in your project**
+  (`npm install @mantine/core` first). Its components and their exact installed
+  versions are read from your project's `node_modules`.
+
+Use either flag alone, or both. Each flag needs nothing else.
+
+**The two sources are independent.** The token URL above is an AA-inspired
+design guide published on shadcn.io, not an official American Airlines file,
+and Mantine is a general-purpose React library with no connection to American
+Airlines or to that guide. The server reports both side by side: for example,
+`colors.primary` is `#0078d2` from the guide, while Mantine's `Button` keeps
+Mantine's own default theme until your app applies the guide's values (for
+example through `MantineProvider`'s theme). Swap in your own token URL and
+your own installed library the same way.
+
+### Flags and a config file together
+
+The flags work with or without a config file. When `design-system.json` (or the
+file named by `--config`) also exists, each flag replaces only its own setting:
+
+| Flag | Replaces | Kept from the file |
+|---|---|---|
+| `--tokens-url <https-url>` | `tokens` | everything else |
+| `--library <npm-package>` | `library` | everything else, including `components` and `catalog` |
+
+A Storybook link, a component catalog and named intents still go in the config
+file (see [Onboarding a company's component library](#onboarding-a-companys-component-library)).
+An invalid flag (a non-HTTPS URL, or something that is not an npm package name)
+stops the server at startup with a message naming the flag; run
+`node server/dist/index.js --help` for the full usage.

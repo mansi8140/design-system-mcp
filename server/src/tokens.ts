@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { loadConfig, type TokenSources } from './config.js';
+import { loadConfig, type ConfigSource, type TokenSources } from './config.js';
 import { parseDesignMd } from './designMd.js';
 import { fetchHttpsText } from './fetchUrl.js';
 import { ResolveError } from './errors.js';
@@ -33,10 +33,7 @@ interface TokenEntry {
   source: string;
 }
 
-interface Opts {
-  projectRoot: string;
-  configPath: string;
-}
+type Opts = ConfigSource;
 
 const MARKDOWN_PATH = /\.(md|markdown)$/i;
 
@@ -165,11 +162,11 @@ async function load(
 }
 
 async function loadConfigured(opts: Opts) {
-  const config = await loadConfig(opts.configPath);
+  const config = await loadConfig(opts);
   if (!config.tokens) {
     throw new ResolveError(
-      `No token source is configured. Add "tokens": { "files": ["path/to/tokens.json"] } or ` +
-        `"tokens": { "url": "https://..." } to ${opts.configPath}.`,
+      `No token source is configured. Pass --tokens-url https://... to the server, or add ` +
+        `"tokens": { "files": ["path/to/tokens.json"] } or "tokens": { "url": "https://..." } to ${opts.configPath}.`,
     );
   }
   return load(config.tokens, opts);
@@ -183,7 +180,7 @@ function listKnown(names: string[], max = 20): string {
 
 /** All token names the project defines, sorted. Empty if no token source is configured. */
 export async function listTokenNames(opts: Opts): Promise<string[]> {
-  const config = await loadConfig(opts.configPath);
+  const config = await loadConfig(opts);
   if (!config.tokens) return [];
   return [...(await load(config.tokens, opts)).tokens.keys()].sort();
 }

@@ -1,6 +1,12 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { ComponentCatalogDocument, loadConfig, type ComponentMapping, type DesignSystemConfig } from './config.js';
+import {
+  ComponentCatalogDocument,
+  loadConfig,
+  type ComponentMapping,
+  type ConfigSource,
+  type DesignSystemConfig,
+} from './config.js';
 import { fetchHttpsText } from './fetchUrl.js';
 import { discoverNpmLibrary, LibraryError } from './npmLibrary.js';
 import { loadStorybook, storybookBase, type StorybookComponent } from './storybook.js';
@@ -36,10 +42,7 @@ export function toIntent(componentName: string): string {
     .toLowerCase();
 }
 
-interface Opts {
-  projectRoot: string;
-  configPath: string;
-}
+type Opts = ConfigSource;
 
 async function fetchCatalog(url: string): Promise<Record<string, ComponentMapping>> {
   const { body, contentType } = await fetchHttpsText(url, {
@@ -76,7 +79,7 @@ async function fetchCatalog(url: string): Promise<Record<string, ComponentMappin
  * catalog URL, if any) on every call, so changes apply without a restart.
  */
 export async function loadCatalog(opts: Opts): Promise<Catalog> {
-  const config = await loadConfig(opts.configPath);
+  const config = await loadConfig(opts);
   const entries = new Map<string, CatalogEntry>();
   const warnings: string[] = [];
 

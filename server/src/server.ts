@@ -1,13 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ConfigSource } from './config.js';
 import { z } from 'zod';
 import { listComponents, resolveComponent } from './resolve.js';
 import { getDesignToken, listDesignTokens } from './tokens.js';
 import { reviewFigmaFramePrompt } from './prompts.js';
 
-export interface ServerOptions {
-  projectRoot: string;
-  configPath: string;
-}
+export type ServerOptions = ConfigSource;
 
 /** Runs a lookup and turns config and lookup problems into tool errors the model can act on. */
 async function toolResult(run: () => Promise<object>) {

@@ -88,22 +88,93 @@ export type DesignSystemConfig = z.infer<typeof DesignSystemConfig>;
  * Reads the project's mapping file. Read on every call so edits to the
  * mapping take effect without restarting the server.
  */
-export async function loadConfig(configPath: string): Promise<DesignSystemConfig> {
-  let raw: string;
+/** Settings given as command-line flags. Each one replaces only its own setting from the config file. */
+export interface ConfigOverrides {
+  /** --tokens-url: replaces "tokens". */
+  tokensUrl?: string;
+  /** --library: replaces "library". */
+  library?: string;
+}
+
+/** Where the server's settings come from: the project, its config file, and any flags. */
+export interface ConfigSource {
+  projectRoot: string;
+  configPath: string;
+  overrides?: ConfigOverrides;
+}
+
+const hasOverrides = (o: ConfigOverrides | undefined): o is ConfigOverrides =>
+  !!o && (o.tokensUrl !== undefined || o.library !== undefined);
+
+/** Applies flags to a config object, before validation, so flags are checked by the same schema as the file. */
+function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Record<string, unknown> {
+  return {
+    ...json,
+    ...(o.tokensUrl !== undefined ? { tokens: { url: o.tokensUrl } } : {}),
+    ...(o.library !== undefined ? { library: o.library } : {}),
+  };
+}
+
+function describeFlags(o: ConfigOverrides): string {
+  return [o.tokensUrl !== undefined ? '--tokens-url' : null, o.library !== undefined ? '--library' : null]
+    .filter(Boolean)
+    .join(' and ');
+}
+
+/**
+ * Checks the flags on their own, so a bad flag stops the server at startup with
+ * a message naming the flag, instead of failing every tool call later.
+ */
+export function validateOverrides(o: ConfigOverrides): string | null {
+  const parsed = DesignSystemConfig.safeParse(applyOverrides({}, o));
+  if (parsed.success) return null;
+  return parsed.error.issues
+    .map((issue) => {
+      const flag = issue.path[0] === 'tokens' ? '--tokens-url' : issue.path[0] === 'library' ? '--library' : null;
+      const message =
+        flag === '--library'
+          ? '--library must be an npm package name installed in the project, such as "@mantine/core"'
+          : issue.message.replace('tokens.url', '--tokens-url');
+      return flag ? message : issue.message;
+    })
+    .join('; ');
+}
+
+/**
+ * Reads the project's settings: its config file, with any flags applied on top.
+ * The file is optional when flags are given. Read on every call so edits take
+ * effect without restarting the server.
+ */
+export async function loadConfig(source: ConfigSource): Promise<DesignSystemConfig> {
+  const { configPath, overrides } = source;
+  let json: unknown = {};
+  let raw: string | undefined;
   try {
     raw = await readFile(configPath, 'utf8');
   } catch (err) {
-    throw new Error(`Could not read design system config at ${configPath}: ${(err as Error).message}`);
+    const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
+    if (!missing || !hasOverrides(overrides)) {
+      throw new Error(
+        `Could not read design system config at ${configPath}: ${(err as Error).message}` +
+          (missing ? '. Create it, or pass --tokens-url and/or --library to the server instead.' : ''),
+      );
+    }
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch (err) {
-    throw new Error(`${configPath} is not valid JSON: ${(err as Error).message}`);
+  if (raw !== undefined) {
+    try {
+      json = JSON.parse(raw);
+    } catch (err) {
+      throw new Error(`${configPath} is not valid JSON: ${(err as Error).message}`);
+    }
+  }
+  if (hasOverrides(overrides) && json && typeof json === 'object' && !Array.isArray(json)) {
+    json = applyOverrides(json as Record<string, unknown>, overrides);
   }
   const parsed = DesignSystemConfig.safeParse(json);
   if (!parsed.success) {
-    throw new Error(`${configPath} is invalid: ${z.prettifyError(parsed.error)}`);
+    const where =
+      raw === undefined ? `The ${describeFlags(overrides!)} flag settings are` : `${configPath} is`;
+    throw new Error(`${where} invalid: ${z.prettifyError(parsed.error)}`);
   }
   return parsed.data;
 }
