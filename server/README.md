@@ -72,11 +72,22 @@ UI package:
 ```
 
 and use the `.mcp.json` entry above without the two flags (`"args": ["-y",
-"@mansi8140/design-system-mcp@0.1.0"]`). `get_design_token` for `colors.primary`
-then returns `#2b6cb0` with `source: "design-guide.md"` and the description
-"Primary: the color of primary buttons and links."; `resolve_component` for
-`Button` returns its import and the installed version. The values in this guide
-are fictional.
+"@mansi8140/design-system-mcp@0.1.0"]`). Ask Claude to look up the design token
+`colors.primary`; `get_design_token` returns:
+
+```json
+{
+  "name": "colors.primary",
+  "value": "#2b6cb0",
+  "source": "design-guide.md",
+  "type": "color",
+  "description": "Primary: the color of primary buttons and links."
+}
+```
+
+and `resolve_component` for `Button` returns `import { Button } from '@mantine/core';`
+with the version installed in your `node_modules`. The values in this guide are
+fictional.
 
 ## Options
 
@@ -118,6 +129,34 @@ setting.
 
 A component whose package is not installed is still listed, with `"installed": false`
 and `"version": null`.
+
+## How it works
+
+- Claude Code starts the server and sends it tool calls over stdio. On every
+  call, the server reads `design-system.json` and the flags, the token files or
+  token URL, and the project's `node_modules`, so edits apply without a restart.
+- Tokens keep their source: the file, relative to the project, or the URL.
+- Components come from three places, lowest priority first: the `library`
+  (exports whose TypeScript type is a React component), a `catalog.url`, and
+  inline `components`. Versions are read from the installed package's own
+  `package.json`.
+- The server only reads. It never edits files, never runs the UI library's code,
+  and never contacts Figma.
+
+### The Figma review
+
+Connect a Figma MCP server to Claude Code yourself, then run:
+
+```
+/mcp__design-system__review_figma_frame https://www.figma.com/design/<fileKey>/<name>?node-id=1-12
+```
+
+This server returns review instructions filled in with the project's intents and
+token names. Claude then reads the frame through the Figma connection, checks
+components and tokens with this server's tools, and shows a proposal. It edits
+nothing until you approve; after that it applies the changes, runs the build and
+checks accessibility. Those steps are instructions to the agent; the server
+itself only answers tool calls.
 
 ## Trademarks
 

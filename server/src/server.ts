@@ -30,7 +30,9 @@ const componentShape = {
   installed: z.literal(true),
   version: z.string().describe('Exact version installed in the project (from node_modules)'),
   import: z.string().describe('Import statement to use in code'),
-  source: z.string().describe('Where the mapping came from: the config file or the catalog URL'),
+  source: z
+    .string()
+    .describe('Where the mapping came from: the config file, the catalog URL, "library <package>" or "storybook <url>"'),
   description: z.string().optional(),
   docs: z.string().optional().describe("The component's page in the library's Storybook, when one is configured"),
 };

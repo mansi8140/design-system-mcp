@@ -1,0 +1,347 @@
+# Reference
+
+Every tool, the review prompt, and every configuration option. For a first run,
+start with the [README](../README.md); for how the code fits together, see
+[How the server works](architecture.md).
+
+The example results on this page are what the server returns for the repo's
+[`examples/react`](../examples/react) project.
+
+- [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components)
+- [Prompt: `review_figma_frame`](#prompt-review_figma_frame)
+- [Configuration](#configuration): [where settings come from](#where-settings-come-from), [command-line options](#command-line-options), [`design-system.json`](#design-systemjson)
+- [Design tokens](#design-tokens): [W3C token JSON](#w3c-token-json), [Markdown design guides](#markdown-design-guides-designmd), [token URLs](#token-urls)
+- [Components](#components): [from an npm package](#from-an-npm-package), [Storybook docs links](#storybook-docs-links), [named intents: catalogs and inline mappings](#named-intents-catalogs-and-inline-mappings)
+
+## Tools
+
+All four tools are read-only. Each returns its result both as JSON text and as
+`structuredContent`. A problem (unknown name, unreadable source, invalid config)
+comes back as a tool error whose text says what to fix.
+
+### `get_design_token`
+
+Input: `{ "name": "colors.primary" }`
+
+```json
+{
+  "name": "colors.primary",
+  "value": "#2b6cb0",
+  "source": "example.design.md",
+  "type": "color",
+  "description": "Primary: the color of primary buttons, links and focus outlines."
+}
+```
+
+The value is read from the token source on every call. `source` is the file the
+token is defined in, relative to the project root, or the token URL when the
+source is a URL. An unknown name returns a tool error listing known names.
+Composite values (for example a `typography` token with font family, size and
+weight) are listed by `list_design_tokens` but not returned by this tool yet.
+
+### `list_design_tokens`
+
+Input: `{}`, or `{ "prefix": "rounded" }` to list one group.
+
+```json
+{
+  "sources": ["src/tokens.json", "example.design.md"],
+  "count": 2,
+  "tokens": [
+    { "name": "rounded.md", "type": "dimension" },
+    { "name": "rounded.sm", "type": "dimension" }
+  ]
+}
+```
+
+Use it to discover token names, then read a value with `get_design_token`.
+
+### `resolve_component`
+
+Input: a design intent, `{ "intent": "primary-action" }`, or a component name
+from the configured library, `{ "intent": "Button" }` (looked up as `button`).
+
+```json
+{
+  "intent": "primary-action",
+  "component": "Button",
+  "package": "@mantine/core",
+  "import": "import { Button } from '@mantine/core';",
+  "source": "design-system.json",
+  "description": "The main call to action on a screen.",
+  "installed": true,
+  "version": "9.9.0"
+}
+```
+
+`version` is read from the package's own `package.json` in the project's
+`node_modules`: the exact version installed, not the range in the project's
+`package.json`. `source` is where the mapping came from: the config file
+(`design-system.json`), the catalog URL, `library <package>` for a component
+discovered from the installed library, or `storybook <url>`. `docs` is added
+when a Storybook documents the component. If the package is not installed, the
+tool returns an error saying its installed version is unknown.
+
+### `list_components`
+
+Input: `{}`, or `{ "query": "action-icon" }` to list only intents or component
+names containing that text.
+
+```json
+{
+  "count": 3,
+  "components": [
+    {
+      "intent": "action-icon",
+      "component": "ActionIcon",
+      "package": "@mantine/core",
+      "import": "import { ActionIcon } from '@mantine/core';",
+      "source": "library @mantine/core",
+      "installed": true,
+      "version": "9.9.0"
+    },
+    { "intent": "action-icon-group", "…": "…" },
+    { "intent": "action-icon-group-section", "…": "…" }
+  ]
+}
+```
+
+Lists the components the project can use, sorted by intent, from the same
+loader as `resolve_component`. A component discovered from a library is keyed by
+its name in kebab-case (`ActionIcon` → `action-icon`). Without a query, the
+example project lists 309 components: 308 discovered from `@mantine/core` plus
+its named intent `primary-action`.
+
+A component whose package is not installed stays in the list, with its version
+reported as unknown:
+
+```json
+{
+  "intent": "data-chart",
+  "component": "Chart",
+  "package": "@acme/charts",
+  "import": "import Chart from '@acme/charts';",
+  "source": "https://design.acme.com/components.json",
+  "installed": false,
+  "version": null,
+  "note": "Installed version unknown: @acme/charts is not installed in /path/to/app. Run npm install @acme/charts there before using this component."
+}
+```
+
+`message` is set when part of the list could not be read (for example a library
+that is not installed). If nothing is configured (for example only a token URL),
+`components` is empty and `message` explains how to connect a component library.
+
+## Prompt: `review_figma_frame`
+
+Argument: `figma_url` (required), a link to a Figma frame that includes its `node-id`.
+
+In Claude Code:
+
+```
+/mcp__design-system__review_figma_frame https://www.figma.com/design/<fileKey>/<name>?node-id=1-12
+```
+
+The server returns instructions for the agent, filled in with the frame link,
+the project, its named intents, how many components were discovered from each
+library, and its token names, all read from the configuration at that moment.
+The agent then reads the frame with a **separately connected Figma MCP server**,
+checks components and values with this server's tools, proposes changes, and
+waits for approval before editing. After approval it applies the agreed
+changes, runs the build, and checks accessibility (role, name, Tab focus, focus
+indicator, contrast) with the project's own tests or with Playwright and axe.
+[How the server works](architecture.md#the-figma-review-flow) shows who does
+each step.
+
+## Configuration
+
+### Where settings come from
+
+Settings come from command-line flags, a config file, or both:
+
+| Setting | Flag | Config file key |
+|---|---|---|
+| The project (its `node_modules` and default config path) | `--project <dir>` (default: `$DESIGN_SYSTEM_PROJECT`, then the current directory) | — |
+| The config file | `--config <file>` (default: `<project>/design-system.json`) | — |
+| Token source | `--tokens-url <https-url>` | `tokens` |
+| UI library | `--library <npm-package>` | `library` |
+| Storybook, catalog URL, named intents, local token files | — | `library`, `catalog`, `components`, `tokens` |
+
+The config file is optional when `--tokens-url` or `--library` is given. When
+both a flag and the file set the same thing, the flag replaces only its own
+setting: `--tokens-url` replaces `tokens`, `--library` replaces `library`, and
+everything else is kept from the file.
+
+The config file, token files and token and catalog URLs are read again on every
+call, so edits apply without restarting the server.
+
+### Command-line options
+
+```
+design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>] [--library <npm-package>]
+```
+
+From a clone of this repo, run it as `node server/dist/index.js …`; once
+published, as `npx -y @mansi8140/design-system-mcp@0.1.0 …`. An invalid flag (a
+non-HTTPS URL, or something that is not an npm package name) stops the server at
+startup with exit code 2 and a message naming the flag. `--help` prints the
+usage.
+
+### `design-system.json`
+
+Every key is optional. Its JSON schema is
+[`server/design-system.schema.json`](../server/design-system.schema.json).
+
+```json
+{
+  "$schema": "./node_modules/@mansi8140/design-system-mcp/design-system.schema.json",
+  "name": "Acme",
+  "library": "@acme/ui",
+  "catalog": { "url": "https://design.acme.com/components.json" },
+  "components": {
+    "primary-action": { "package": "@acme/ui", "export": "Button" },
+    "chart": { "package": "acme-charts", "export": "Chart", "default": true }
+  },
+  "tokens": { "files": ["tokens/color.json", "tokens/spacing.json"] }
+}
+```
+
+| Key | Meaning | Section |
+|---|---|---|
+| `library` | npm package(s) whose components are discovered, optionally with a Storybook link | [Components](#components) |
+| `catalog` | `{ "url": "https://..." }`: shared named intents | [Named intents](#named-intents-catalogs-and-inline-mappings) |
+| `components` | Named intents mapped inline | [Named intents](#named-intents-catalogs-and-inline-mappings) |
+| `tokens` | `{ "files": [...] }` (relative to the config file) or `{ "url": "https://..." }`, not both | [Design tokens](#design-tokens) |
+
+The example project's [`design-system.json`](../examples/react/design-system.json)
+uses `library`, one inline intent, and two token files.
+
+## Design tokens
+
+A token's name is its dotted path (`color.primary`, `colors.primary`). A name
+defined in two files is an error. Aliases (`"{color.blue.6}"`) are not resolved
+yet.
+
+### W3C token JSON
+
+Files and URLs in the [W3C design-token format](https://tr.designtokens.org/format/):
+a node with `$value` is a token, `$type` on a group applies to the tokens under
+it, and `$description` becomes the token's description. This defines
+`color.primary`:
+
+```json
+{ "color": { "$type": "color", "primary": { "$value": "#0a66ff" } } }
+```
+
+The older Style Dictionary format (`value` instead of `$value`) is reported as
+unsupported rather than read as an empty file.
+
+### Markdown design guides (DESIGN.md)
+
+A `.md` file whose YAML front matter defines token groups:
+
+```yaml
+---
+colors:
+  primary: "#2b6cb0"
+rounded:
+  sm: "4px"
+---
+```
+
+The `colors`, `typography`, `rounded` and `spacing` groups are read, typed
+`color`, `typography`, `dimension` and `dimension`; other front-matter keys
+(such as `name` or `components`) are ignored. Tokens keep the guide's own
+reference names (`colors.primary`, as the guide writes `{colors.primary}`). A
+bullet in the prose such as ``- **Primary** (`{colors.primary}` — #2b6cb0): …``
+becomes that token's description; the value always comes from the front matter.
+A `.md` file with no front matter, or none of those groups, is an error.
+
+[`examples/react/example.design.md`](../examples/react/example.design.md) is a
+complete, fictional guide in this layout that you can copy as a starting point.
+
+### Token URLs
+
+`--tokens-url` or `"tokens": { "url": "https://..." }`. The URL must:
+
+- be `https://` (a redirect to plain HTTP is refused);
+- return the raw file itself, for example from GitHub raw, S3 or a CDN: W3C token
+  JSON or a Markdown design guide. A guide is recognized by a `.md`/`.markdown`
+  path or a `text/markdown` Content-Type, so a raw `.md` link served as
+  `text/plain` works. JSON may be served as `application/json` or `text/plain`;
+- be readable without credentials. Authenticated sources aren't supported yet.
+
+It is fetched on every call, with a 10-second timeout. If it returns something
+else, both token tools return a tool error instead of an empty list:
+
+- an HTML page (a docs site, a GitHub `blob/` page, a login page):
+  `… returned an HTML page (Content-Type: text/html), not design-token JSON or a Markdown design guide. It looks like a documentation or login page. Set tokens.url to the address of the raw file.`
+- another format, such as YAML: `… returned Content-Type application/yaml, which is not a supported token format.`
+- a `.md` file without token front matter: `… is not in a supported design-guide format: …`
+- JSON with no `$value` tokens: `… is not in a supported token format: it defines no tokens.`
+- an HTTP error, for example `HTTP 404`.
+
+## Components
+
+Components can come from three places. When the same intent is defined more than
+once, inline `components` win over the catalog, which wins over components
+discovered from a library. Each result's `source` says which one was used.
+
+### From an npm package
+
+```json
+{ "library": "@acme/ui" }
+```
+
+With the package installed in the project, every component it exports is
+listed, with its import statement and exact installed version. Components are
+found by reading the package's TypeScript declarations (`.d.ts`) in
+`node_modules`; the library's code is never run. Exports that are not components
+(hooks, functions, constants, enums, React contexts and types) are left out.
+Libraries without type declarations need a catalog or inline mapping instead.
+For several libraries, give a list: `"library": ["@acme/ui", "@acme/charts"]`;
+the first one listed wins a name clash. Results are cached per installed
+version, so installing another version is picked up on the next call.
+
+### Storybook docs links
+
+```json
+{
+  "library": {
+    "package": "@primer/react",
+    "storybook": "https://primer.style/react/storybook"
+  }
+}
+```
+
+Any Storybook link works: its home page, a link to one story or docs page
+(`?path=/docs/...`), or its `index.json`. The server reads `index.json`
+(Storybook 7 and later) or `stories.json` (Storybook 6.4 and 6.5) over HTTPS and
+reuses it for 5 minutes. The installed package still decides what is listed and
+imported; the Storybook adds a `docs` link by component name. If the package is
+not installed, the Storybook's components are listed instead, each with
+`"installed": false` and `"version": null`. A Storybook does not say which npm
+package its components come from, which is why `package` is required.
+
+### Named intents: catalogs and inline mappings
+
+Discovered components are keyed by name (`button`, `action-icon`). To name
+design intents such as `primary-action`, map them inline in `components`, or
+publish a catalog once and share it across projects with `catalog.url`:
+
+```json
+{
+  "components": {
+    "primary-action": { "package": "@acme/ui", "export": "Button" },
+    "data-chart": { "package": "@acme/charts", "export": "Chart", "default": true }
+  }
+}
+```
+
+Each entry names the npm `package`, the `export`, and `"default": true` for a
+default export; `description` is optional. A catalog URL returns JSON with a
+`components` map in this same format (other keys are ignored, so a company can
+host its own `design-system.json` as the catalog). It must be HTTPS and return
+the raw JSON file, not a documentation or login page; JSON served as
+`text/plain`, as raw file hosts do, is accepted. It is fetched on every call.
+Versions always come from the project's own `node_modules`.
