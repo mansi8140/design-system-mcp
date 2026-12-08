@@ -369,9 +369,12 @@ run `claude` in this repo, approve the `design-system` server when Claude asks. 
 ## Using it in your own project from `.mcp.json`
 
 A team can configure the server entirely from Claude Code's `.mcp.json`, with no
-`design-system.json`. Build the server once (see [Setup](#setup)), then add this
-to the `.mcp.json` at the root of **your** project, replacing the path with where
-you cloned this repo:
+`design-system.json`. Once the package is published as
+`@mansi8140/design-system-mcp`, use `"command": "npx"` with
+`"args": ["-y", "@mansi8140/design-system-mcp@0.1.0", ...flags]` (see
+[`server/README.md`](server/README.md)). Until then, build the server once (see
+[Setup](#setup)) and add this to the `.mcp.json` at the root of **your** project,
+replacing the path with where you cloned this repo:
 
 ```json
 {

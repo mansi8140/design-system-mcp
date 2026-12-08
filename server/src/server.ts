@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ConfigSource } from './config.js';
 import { z } from 'zod';
@@ -33,8 +35,13 @@ const componentShape = {
   docs: z.string().optional().describe("The component's page in the library's Storybook, when one is configured"),
 };
 
+/** The published package's version; package.json sits next to dist/ both in this repo and when installed. */
+const PACKAGE_VERSION: string = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
+).version;
+
 export function createServer(opts: ServerOptions): McpServer {
-  const server = new McpServer({ name: 'design-system', version: '0.1.0' });
+  const server = new McpServer({ name: 'design-system', version: PACKAGE_VERSION });
 
   server.registerTool(
     'resolve_component',

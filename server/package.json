@@ -1,7 +1,22 @@
 {
-  "name": "design-system-mcp",
+  "name": "@mansi8140/design-system-mcp",
   "version": "0.1.0",
-  "description": "A reusable MCP server that resolves design intents to a project's real components.",
+  "description": "MCP server that gives coding agents a project's real design system: its design tokens (W3C token JSON or DESIGN.md guides, from files or a URL) and the components of its installed UI library, with exact versions and imports.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "design-system",
+    "design-tokens",
+    "react",
+    "storybook",
+    "claude"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mansi8140/design-system-mcp.git",
+    "directory": "server"
+  },
   "type": "module",
   "bin": {
     "design-system-mcp": "dist/index.js"
@@ -11,12 +26,18 @@
     "design-system.schema.json"
   ],
   "scripts": {
-    "build": "tsc",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test"
   },
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
