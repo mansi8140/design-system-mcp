@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadConfig, type TokenSources } from './config.js';
 import { parseDesignMd } from './designMd.js';
-import { ResolveError } from './resolve.js';
+import { fetchHttpsText } from './fetchUrl.js';
+import { ResolveError } from './errors.js';
 
 export interface ResolvedToken {
   name: string;
@@ -38,9 +39,6 @@ interface Opts {
 }
 
 const MARKDOWN_PATH = /\.(md|markdown)$/i;
-
-/** How long to wait for a token URL before giving up. */
-const FETCH_TIMEOUT_MS = 10_000;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -132,34 +130,14 @@ async function loadFiles(files: string[], opts: Opts, out: Map<string, TokenEntr
 }
 
 async function loadUrl(url: string, out: Map<string, TokenEntry>): Promise<string[]> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      headers: { accept: 'application/json, text/markdown;q=0.9, text/plain;q=0.8' },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (err) {
-    const e = err as Error & { cause?: Error };
-    const reason = e.name === 'TimeoutError' ? `no response within ${FETCH_TIMEOUT_MS / 1000}s` : (e.cause?.message ?? e.message);
-    throw new ResolveError(`Could not fetch design tokens from ${url}: ${reason}`);
-  }
-  if (new URL(res.url || url).protocol !== 'https:') {
-    throw new ResolveError(`${url} redirected to ${res.url}, which is not HTTPS. Point tokens.url at an HTTPS address.`);
-  }
-  if (!res.ok) {
-    throw new ResolveError(`Could not fetch design tokens from ${url}: HTTP ${res.status} ${res.statusText}`.trimEnd());
-  }
-
-  const contentType = res.headers.get('content-type') ?? '(none)';
-  const body = await res.text();
-  if (/html/i.test(contentType) || /^\s*</.test(body)) {
-    throw new ResolveError(
-      `${url} returned an HTML page (Content-Type: ${contentType}), not design-token JSON or a Markdown design guide. ` +
-        'It looks like a documentation or login page. Set tokens.url to the address of the raw file.',
-    );
-  }
+  const { body, contentType, finalUrl } = await fetchHttpsText(url, {
+    what: 'design tokens',
+    key: 'tokens.url',
+    accept: 'application/json, text/markdown;q=0.9, text/plain;q=0.8',
+    expected: 'design-token JSON or a Markdown design guide',
+  });
   // A Markdown guide is recognized by its media type or by a .md path (raw hosts serve it as text/plain).
-  const isMarkdown = /markdown/i.test(contentType) || MARKDOWN_PATH.test(new URL(res.url || url).pathname);
+  const isMarkdown = /markdown/i.test(contentType) || MARKDOWN_PATH.test(new URL(finalUrl).pathname);
   let json: unknown;
   if (isMarkdown) {
     json = parseDesignMd(body, url);

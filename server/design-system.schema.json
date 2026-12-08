@@ -8,7 +8,7 @@
     "name": { "type": "string" },
     "components": {
       "type": "object",
-      "description": "Optional. Design intents mapped to components; not needed for token lookup.",
+      "description": "Optional. Design intents mapped to components; not needed for token lookup. Entries here override catalog and library entries with the same intent.",
       "additionalProperties": {
         "type": "object",
         "required": ["package", "export"],
@@ -20,6 +20,22 @@
         },
         "additionalProperties": false
       }
+    },
+    "library": {
+      "description": "Optional. The component library the project uses, as an npm package name or a list of them, e.g. \"@mantine/core\". Its components are discovered from the package's TypeScript declarations installed in the project; its code is never run. Each component's intent is its name in kebab-case (ActionIcon → action-icon). Catalog and inline entries override discovered ones with the same intent.",
+      "oneOf": [
+        { "$ref": "#/$defs/npmPackageName" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/npmPackageName" } }
+      ]
+    },
+    "catalog": {
+      "type": "object",
+      "description": "Optional. A shared component catalog: an HTTPS URL returning JSON with a \"components\" map in the same format as the components section here (other keys are ignored). Fetched on every call. Overrides library entries; inline components entries override catalog entries with the same intent.",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "format": "uri", "pattern": "^https://" }
+      },
+      "additionalProperties": false
     },
     "tokens": {
       "description": "Where the design tokens come from: local files or one HTTPS URL, both in W3C design-token JSON (leaves have a $value). A token's name is its dotted path, e.g. color.primary.",
@@ -53,5 +69,12 @@
       ]
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "npmPackageName": {
+      "type": "string",
+      "pattern": "^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$",
+      "description": "An npm package name, e.g. @mantine/core"
+    }
+  }
 }

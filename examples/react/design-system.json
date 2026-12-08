@@ -1,6 +1,7 @@
 {
   "$schema": "../../server/design-system.schema.json",
   "name": "Example (Mantine)",
+  "library": "@mantine/core",
   "components": {
     "primary-action": {
       "package": "@mantine/core",

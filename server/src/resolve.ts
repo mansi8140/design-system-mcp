@@ -1,47 +1,135 @@
-import { loadConfig } from './config.js';
+import { loadCatalog, toIntent, type CatalogEntry } from './catalog.js';
+import type { ComponentMapping } from './config.js';
+import { ResolveError } from './errors.js';
 import { getInstalledVersion } from './packages.js';
 
-export interface ResolvedComponent {
+export { ResolveError };
+
+interface Opts {
+  projectRoot: string;
+  configPath: string;
+}
+
+interface ComponentBase {
   intent: string;
   component: string;
   package: string;
-  version: string;
   import: string;
+  /** The config file (relative to the project root) or catalog URL the mapping came from. */
+  source: string;
   description?: string;
+  /** The component's page in the library's Storybook. */
+  docs?: string;
 }
 
-export class ResolveError extends Error {}
+export interface ResolvedComponent extends ComponentBase {
+  installed: true;
+  version: string;
+}
 
-export async function resolveComponent(
-  intent: string,
-  opts: { projectRoot: string; configPath: string },
-): Promise<ResolvedComponent> {
-  const config = await loadConfig(opts.configPath);
-  const mapping = Object.hasOwn(config.components, intent) ? config.components[intent] : undefined;
-  if (!mapping) {
-    const known = Object.keys(config.components).sort();
-    throw new ResolveError(
-      `No component is mapped to "${intent}". Known intents: ${known.length ? known.join(', ') : '(none)'}.`,
-    );
-  }
+/** A mapped component whose package is not installed in the project, so its version cannot be known. */
+export interface UninstalledComponent extends ComponentBase {
+  installed: false;
+  version: null;
+  note: string;
+}
 
-  const installed = await getInstalledVersion(opts.projectRoot, mapping.package);
-  if (!installed) {
-    throw new ResolveError(
-      `"${intent}" maps to ${mapping.package}, but that package is not installed in ${opts.projectRoot}. Run npm install there.`,
-    );
-  }
+export type ListedComponent = ResolvedComponent | UninstalledComponent;
 
-  const importStatement = mapping.default
+export interface ComponentList {
+  count: number;
+  components: ListedComponent[];
+  message?: string;
+}
+
+function listKnown(names: string[], max = 20): string {
+  if (!names.length) return '(none)';
+  const shown = names.slice(0, max).join(', ');
+  return names.length > max ? `${shown}, and ${names.length - max} more (see list_components)` : shown;
+}
+
+function importStatement(mapping: ComponentMapping): string {
+  return mapping.default
     ? `import ${mapping.export} from '${mapping.package}';`
     : `import { ${mapping.export} } from '${mapping.package}';`;
+}
 
-  return {
+/** Resolves one catalog entry against the packages installed in the project. */
+async function resolveEntry(intent: string, entry: CatalogEntry, projectRoot: string): Promise<ListedComponent> {
+  const { mapping, source } = entry;
+  const base: ComponentBase = {
     intent,
     component: mapping.export,
     package: mapping.package,
-    version: installed.version,
-    import: importStatement,
+    import: importStatement(mapping),
+    source,
     ...(mapping.description ? { description: mapping.description } : {}),
+    ...(entry.docs ? { docs: entry.docs } : {}),
   };
+  const installed = await getInstalledVersion(projectRoot, mapping.package);
+  if (installed) return { ...base, installed: true, version: installed.version };
+  return {
+    ...base,
+    installed: false,
+    version: null,
+    note:
+      `Installed version unknown: ${mapping.package} is not installed in ${projectRoot}. ` +
+      `Run npm install ${mapping.package} there before using this component.`,
+  };
+}
+
+/** Resolves an intent, or a component name such as "ActionIcon" (looked up as "action-icon"). */
+export async function resolveComponent(query: string, opts: Opts): Promise<ResolvedComponent> {
+  const { entries, warnings } = await loadCatalog(opts);
+  const intent = entries.has(query) ? query : toIntent(query);
+  const entry = entries.get(intent);
+  if (!entry) {
+    throw new ResolveError(
+      `No component is mapped to "${query}". Known intents: ${listKnown([...entries.keys()].sort())}.` +
+        (warnings.length ? ` Note: ${warnings.join(' ')}` : ''),
+    );
+  }
+  const resolved = await resolveEntry(intent, entry, opts.projectRoot);
+  if (!resolved.installed) {
+    throw new ResolveError(
+      `"${intent}" maps to ${resolved.package}, but that package is not installed in ${opts.projectRoot}, ` +
+        `so its installed version is unknown. Run npm install ${resolved.package} there.`,
+    );
+  }
+  return resolved;
+}
+
+/**
+ * Lists every mapped intent with the same loader and resolution resolve_component
+ * uses. A component whose package is not installed stays in the list with
+ * installed: false and version: null, so it is visible without hiding the rest.
+ */
+export async function listComponents(query: string | undefined, opts: Opts): Promise<ComponentList> {
+  const { config, entries, warnings } = await loadCatalog(opts);
+  const note = warnings.length ? { message: warnings.join(' ') } : {};
+
+  if (entries.size === 0) {
+    const source = warnings.length
+      ? warnings.join(' ')
+      : config.tokens && 'url' in config.tokens
+        ? `This project only configures a design-guide/token URL (${config.tokens.url}), which supplies tokens, not components.`
+        : 'This project maps no components.';
+    return {
+      count: 0,
+      components: [],
+      message:
+        `${source} To connect a component library, add "library": "<npm package>" to ${opts.configPath} ` +
+        `(for example "library": "@mantine/core") and install that package in ${opts.projectRoot}; its components are ` +
+        'listed from its type declarations. To name design intents yourself, add a "components" section, e.g. ' +
+        '"components": { "primary-action": { "package": "@acme/ui", "export": "Button" } }, or "catalog": { "url": "https://..." } ' +
+        'pointing at JSON with such a "components" map. Changes are picked up on the next call; no restart is needed.',
+    };
+  }
+
+  const q = query?.trim().toLowerCase();
+  const intents = [...entries.keys()]
+    .filter((i) => !q || i.includes(q) || entries.get(i)!.mapping.export.toLowerCase().includes(q))
+    .sort();
+  const components = await Promise.all(intents.map((i) => resolveEntry(i, entries.get(i)!, opts.projectRoot)));
+  return { count: components.length, components, ...note };
 }

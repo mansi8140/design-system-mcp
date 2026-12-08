@@ -44,5 +44,5 @@ test('unknown intent returns a tool error listing known intents', async (t) => {
 
   const res = await client.callTool({ name: 'resolve_component', arguments: { intent: 'nope' } });
   assert.equal(res.isError, true);
-  assert.match(res.content[0].text, /Known intents: primary-action/);
+  assert.match(res.content[0].text, /No component is mapped to "nope"\. Known intents: accordion, .*, and \d+ more \(see list_components\)/);
 });

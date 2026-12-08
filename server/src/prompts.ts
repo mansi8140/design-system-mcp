@@ -1,4 +1,4 @@
-import { loadConfig } from './config.js';
+import { loadCatalog } from './catalog.js';
 import { listTokenNames } from './tokens.js';
 
 /**
@@ -13,9 +13,14 @@ export async function reviewFigmaFramePrompt(
   let intents: string;
   let tokens: string;
   try {
-    const config = await loadConfig(opts.configPath);
-    const names = Object.keys(config.components).sort();
-    intents = names.length ? names.join(', ') : '(none mapped yet)';
+    const { entries } = await loadCatalog(opts);
+    const named = [...entries].filter(([, e]) => e.origin !== 'library').map(([i]) => i).sort();
+    const libraries = new Map<string, number>();
+    for (const e of entries.values()) {
+      if (e.origin === 'library') libraries.set(e.mapping.package, (libraries.get(e.mapping.package) ?? 0) + 1);
+    }
+    const discovered = [...libraries].map(([pkg, n]) => `${n} components discovered from ${pkg} (find them with list_components)`);
+    intents = [...(named.length ? [named.join(', ')] : []), ...discovered].join('; ') || '(none mapped yet)';
     const tokenNames = await listTokenNames(opts);
     tokens = tokenNames.length ? tokenNames.join(', ') : '(none configured)';
   } catch (err) {

@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { resolveComponent } from './resolve.js';
+import { listComponents, resolveComponent } from './resolve.js';
 import { getDesignToken, listDesignTokens } from './tokens.js';
 import { reviewFigmaFramePrompt } from './prompts.js';
 
@@ -23,6 +23,18 @@ async function toolResult(run: () => Promise<object>) {
   }
 }
 
+const componentShape = {
+  intent: z.string(),
+  component: z.string(),
+  package: z.string(),
+  installed: z.literal(true),
+  version: z.string().describe('Exact version installed in the project (from node_modules)'),
+  import: z.string().describe('Import statement to use in code'),
+  source: z.string().describe('Where the mapping came from: the config file or the catalog URL'),
+  description: z.string().optional(),
+  docs: z.string().optional().describe("The component's page in the library's Storybook, when one is configured"),
+};
+
 export function createServer(opts: ServerOptions): McpServer {
   const server = new McpServer({ name: 'design-system', version: '0.1.0' });
 
@@ -31,22 +43,57 @@ export function createServer(opts: ServerOptions): McpServer {
     {
       title: 'Resolve component',
       description:
-        "Look up which real component the project uses for a design intent (for example 'primary-action'). " +
+        "Look up which real component the project uses for a design intent (for example 'primary-action') or a " +
+        "component name from the configured library (for example 'ActionIcon'). " +
         'Returns the import statement and the exact package version installed in the project.',
       inputSchema: {
-        intent: z.string().min(1).describe("Design intent to resolve, e.g. 'primary-action'"),
+        intent: z.string().min(1).describe("Design intent or component name to resolve, e.g. 'primary-action' or 'ActionIcon'"),
       },
-      outputSchema: {
-        intent: z.string(),
-        component: z.string(),
-        package: z.string(),
-        version: z.string().describe('Exact version installed in the project (from node_modules)'),
-        import: z.string().describe('Import statement to use in code'),
-        description: z.string().optional(),
-      },
+      outputSchema: componentShape,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ intent }) => toolResult(() => resolveComponent(intent, opts)),
+  );
+
+  server.registerTool(
+    'list_components',
+    {
+      title: 'List components',
+      description:
+        'List the components the project can use, with each one\'s intent, component, package, import statement, source and ' +
+        'the exact version installed in the project. Components come from the configured library (discovered from its ' +
+        'installed type declarations, keyed by kebab-case name such as "action-icon"), a catalog URL, and inline mappings. ' +
+        'Pass query to filter by intent or component name. A component whose package is not installed is listed with ' +
+        'installed: false and version: null. Use resolve_component for one intent. ' +
+        'When nothing is mapped (for example a token-only design-guide URL), returns an empty list and a message ' +
+        'explaining how to connect a component library.',
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe("Only list components whose intent or component name contains this text, e.g. 'button'"),
+      },
+      outputSchema: {
+        count: z.number(),
+        components: z.array(
+          z.object({
+            ...componentShape,
+            installed: z.boolean().describe('False if the package is not installed in the project'),
+            version: z
+              .string()
+              .nullable()
+              .describe('Exact version installed in the project (from node_modules); null when not installed (unknown)'),
+            note: z.string().optional().describe('Set when not installed: why the version is unknown and how to fix it'),
+          }),
+        ),
+        message: z
+          .string()
+          .optional()
+          .describe('How to connect a component library when none is mapped, or why part of the list is missing'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ query }) => toolResult(() => listComponents(query, opts)),
   );
 
   server.registerTool(

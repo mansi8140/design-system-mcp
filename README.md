@@ -11,7 +11,8 @@ tokens are.
 
 ### `resolve_component`
 
-Input: `{ "intent": "primary-action" }`
+Input: `{ "intent": "primary-action" }`, or a component name from the configured
+library such as `{ "intent": "ActionIcon" }` (looked up as `action-icon`).
 
 Output (also returned as `structuredContent`):
 
@@ -20,13 +21,79 @@ Output (also returned as `structuredContent`):
   "intent": "primary-action",
   "component": "Button",
   "package": "@mantine/core",
+  "installed": true,
   "version": "9.9.0",
-  "import": "import { Button } from '@mantine/core';"
+  "import": "import { Button } from '@mantine/core';",
+  "source": "design-system.json"
 }
 ```
 
 `version` is read from the package's `package.json` in the project's
 `node_modules`. It is the exact version installed, not the range in `package.json`.
+`source` is where the mapping came from: the config file, the catalog URL, or the library
+(see [Onboarding a company's component library](#onboarding-a-companys-component-library)).
+If the package is not installed, the tool returns an error saying its installed
+version is unknown.
+
+### `list_components`
+
+Input: `{}`, or `{ "query": "button" }` to list only intents or component names containing that text.
+
+Output (also returned as `structuredContent`):
+
+```json
+{
+  "count": 2,
+  "components": [
+    {
+      "intent": "action-icon",
+      "component": "ActionIcon",
+      "package": "@mantine/core",
+      "installed": true,
+      "version": "9.9.0",
+      "import": "import { ActionIcon } from '@mantine/core';",
+      "source": "library @mantine/core"
+    },
+    {
+      "intent": "primary-action",
+      "component": "Button",
+      "package": "@mantine/core",
+      "installed": true,
+      "version": "9.9.0",
+      "import": "import { Button } from '@mantine/core';",
+      "source": "design-system.json",
+      "description": "The main call to action on a screen."
+    }
+  ]
+}
+```
+
+Lists the components the project can use, sorted by intent, from the same loader
+as `resolve_component`: components discovered from the configured `library`,
+plus intents mapped by a `catalog.url` and inline `components`. A discovered
+component's intent is its name in kebab-case. `source` says where each one came
+from, and `docs` links to its Storybook page when a Storybook is configured.
+
+A component whose package is not installed in the project stays in the list,
+with its version reported as unknown:
+
+```json
+{
+  "intent": "data-chart",
+  "component": "Chart",
+  "package": "@acme/charts",
+  "import": "import Chart from '@acme/charts';",
+  "source": "https://design.acme.com/components.json",
+  "installed": false,
+  "version": null,
+  "note": "Installed version unknown: @acme/charts is not installed in /path/to/app. Run npm install @acme/charts there before using this component."
+}
+```
+
+`message` is set when part of the list could not be read (for example a library
+that is not installed). If nothing is mapped (for example a company that
+configures only a design-guide `tokens.url`), `components` is empty and
+`message` explains how to connect a component library.
 
 ### `list_design_tokens`
 
@@ -145,6 +212,85 @@ instead of an empty list:
   `… is not in a supported token format: it defines no tokens.`
 - an HTTP error, for example `HTTP 404`.
 
+## Onboarding a company's component library
+
+The smallest config a project needs is the npm package of its component
+library, in its `design-system.json`:
+
+```json
+{ "library": "@acme/ui" }
+```
+
+With the package installed in the project, `list_components` lists every
+component it exports, with the import statement and the exact installed version.
+The components are read from the package's TypeScript declarations (`.d.ts`) in
+`node_modules`; the library's code is never run. Exports that are not components
+(hooks, functions, constants, enums, React contexts and types) are left out.
+Libraries without type declarations need a catalog or inline mapping instead.
+For several libraries, give a list: `"library": ["@acme/ui", "@acme/charts"]`.
+
+### Adding the library's Storybook
+
+If the library publishes a Storybook, add its link to get a docs page for each
+component:
+
+```json
+{
+  "library": {
+    "package": "@primer/react",
+    "storybook": "https://primer.style/react/storybook"
+  }
+}
+```
+
+Any Storybook link works: its home page, a link to one story or docs page
+(`?path=/docs/...`), or its `index.json`. The server reads `index.json`
+(Storybook 7 and later) or `stories.json` (Storybook 6.4 and 6.5), over HTTPS,
+and reuses it for 5 minutes. The installed package still decides what is
+listed and imported; Storybook adds `docs` links by component name. If the
+package is not installed, the Storybook's components are listed instead, each
+with `"installed": false` and `"version": null`, so a team can see what a library
+offers before installing it. A Storybook does not say which npm package its
+components come from, which is why `package` is required.
+
+### Naming design intents: catalogs and inline mappings
+
+Discovered components are keyed by name (`button`, `action-icon`). To name
+design intents such as `primary-action`, map them inline, or publish a catalog
+once and share it across projects:
+
+```json
+{
+  "library": "@acme/ui",
+  "catalog": { "url": "https://design.acme.com/components.json" },
+  "components": {
+    "page-title": { "package": "@acme/ui", "export": "Heading" }
+  }
+}
+```
+
+The catalog URL must return JSON with a `components` map in the same format as
+`design-system.json` (other keys are ignored, so a company can host its own
+`design-system.json` as the catalog):
+
+```json
+{
+  "components": {
+    "primary-action": { "package": "@acme/ui", "export": "Button" },
+    "data-chart":     { "package": "@acme/charts", "export": "Chart", "default": true }
+  }
+}
+```
+
+The URL must be HTTPS (redirects included) and return the raw JSON file, not a
+documentation or login page; JSON served as `text/plain`, as raw file hosts do,
+is accepted. It is fetched on every call, so catalog changes apply without a
+restart. Versions always come from the project's own `node_modules`.
+
+When the same intent is defined more than once, inline `components` win over
+the catalog, which wins over discovered library components. Each result's
+`source` says which one was used.
+
 ## Using it with your own design system
 
 The mapping belongs to the project, not the server. To use `resolve_component`
@@ -163,7 +309,7 @@ as well, put a `design-system.json` at the root of your app (schema: `server/des
 }
 ```
 
-`components` and `tokens` are both optional. Token files (and token URLs) use the [W3C design-token format](https://tr.designtokens.org/format/):
+`library`, `components`, `catalog` and `tokens` are all optional. Token files (and token URLs) use the [W3C design-token format](https://tr.designtokens.org/format/):
 a node with `$value` is a token, and its name is its dotted path. Paths are relative
 to the config file. For example, this defines `color.primary`:
 
