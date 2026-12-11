@@ -5,13 +5,25 @@ import { parseDesignMd } from './designMd.js';
 import { fetchHttpsText } from '../shared/fetchUrl.js';
 import { ResolveError } from '../shared/errors.js';
 
+/** How an alias token's value was found. Present only when the token's $value is a reference. */
+export interface TokenAlias {
+  /** The token's own $value, as written, e.g. "{color.brand.600}". */
+  reference: string;
+  /** The token at the end of the alias chain, whose $value is the returned value. */
+  resolvedName: string;
+  /** Where that final token is defined: a file relative to the project root, or the configured URL. */
+  resolvedSource: string;
+}
+
 export interface ResolvedToken {
   name: string;
+  /** The token's value; for an alias, the value at the end of its alias chain. */
   value: string | number | boolean;
   /** Where the token is defined: a file relative to the project root, or the configured URL. */
   source: string;
   type?: string;
   description?: string;
+  alias?: TokenAlias;
 }
 
 export interface TokenSummary {
@@ -206,18 +218,64 @@ export async function getDesignToken(name: string, opts: Opts): Promise<Resolved
     );
   }
 
-  const { value } = entry;
+  const final = followAliases(name, entry, tokens);
+  const { value } = final.entry;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+    const via = final.name === name ? '' : ` (reached through the alias ${entry.value as string})`;
     throw new ResolveError(
-      `Token "${name}" in ${entry.source} has a composite $value, which get_design_token does not support yet.`,
+      `Token "${final.name}" in ${final.entry.source}${via} has a composite $value, which get_design_token does not support yet.`,
     );
   }
 
+  // An alias without its own $type takes the first $type along its chain, as in the W3C format.
+  const { type } = final;
   return {
     name,
     value,
     source: entry.source,
-    ...(entry.type ? { type: entry.type } : {}),
+    ...(type ? { type } : {}),
     ...(entry.description ? { description: entry.description } : {}),
+    ...(final.name === name
+      ? {}
+      : { alias: { reference: entry.value as string, resolvedName: final.name, resolvedSource: final.entry.source } }),
   };
+}
+
+/** A whole-value reference such as "{color.brand.600}"; text around the braces makes it a plain string. */
+const REFERENCE = /^\{([^{}\s]+)\}$/;
+
+/**
+ * Follows a chain of whole-value aliases ({a} → {b} → literal) across every loaded source
+ * and returns the token at its end. A missing target or a cycle is an error naming the chain.
+ */
+function followAliases(
+  name: string,
+  entry: TokenEntry,
+  tokens: Map<string, TokenEntry>,
+): { name: string; entry: TokenEntry; type?: string } {
+  const chain = [name];
+  let current = { name, entry };
+  let type = entry.type;
+  for (;;) {
+    const m = typeof current.entry.value === 'string' ? REFERENCE.exec(current.entry.value) : null;
+    if (!m) return { ...current, type };
+    const target = m[1];
+    if (chain.includes(target)) {
+      throw new ResolveError(
+        `Token "${name}" has a circular alias: ${[...chain, target].join(' → ')}. ` +
+          `Change one of these $values to a literal value.`,
+      );
+    }
+    const next = tokens.get(target);
+    if (!next) {
+      const via = current.name === name ? '' : ` (reached through ${chain.join(' → ')})`;
+      throw new ResolveError(
+        `Token "${current.name}" in ${current.entry.source}${via} references {${target}}, but no token is named ` +
+          `"${target}" in the configured sources. Use list_design_tokens to see the names.`,
+      );
+    }
+    chain.push(target);
+    current = { name: target, entry: next };
+    type ??= next.type;
+  }
 }

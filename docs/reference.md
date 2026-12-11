@@ -10,7 +10,7 @@ The example results on this page are what the server returns for the repo's
 - [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components)
 - [Prompt: `review_figma_frame`](#prompt-review_figma_frame)
 - [Configuration](#configuration): [where settings come from](#where-settings-come-from), [command-line options](#command-line-options), [`design-system.json`](#design-systemjson)
-- [Design tokens](#design-tokens): [W3C token JSON](#w3c-token-json), [Markdown design guides](#markdown-design-guides-designmd), [token URLs](#token-urls)
+- [Design tokens](#design-tokens): [aliases](#aliases), [W3C token JSON](#w3c-token-json), [Markdown design guides](#markdown-design-guides-designmd), [token URLs](#token-urls)
 - [Components](#components): [from an npm package](#from-an-npm-package), [Storybook docs links](#storybook-docs-links), [named intents: catalogs and inline mappings](#named-intents-catalogs-and-inline-mappings)
 
 ## Tools
@@ -36,6 +36,8 @@ Input: `{ "name": "colors.primary" }`
 The value is read from the token source on every call. `source` is the file the
 token is defined in, relative to the project root, or the token URL when the
 source is a URL. An unknown name returns a tool error listing known names.
+An [alias](#aliases) such as `"{color.brand.600}"` returns the value it resolves
+to, plus an `alias` object naming the reference and where it led.
 Composite values (for example a `typography` token with font family, size and
 weight) are listed by `list_design_tokens` but not returned by this tool yet.
 
@@ -219,8 +221,61 @@ uses `library`, one inline intent, and two token files.
 ## Design tokens
 
 A token's name is its dotted path (`color.primary`, `colors.primary`). A name
-defined in two files is an error. Aliases (`"{color.blue.6}"`) are not resolved
-yet.
+defined in two files is an error.
+
+### Aliases
+
+A token whose whole `$value` is a reference to another token, such as
+`"{color.brand.600}"`, is an alias. `get_design_token` follows the reference,
+and any further references, across all configured token files (or within the
+token URL) and returns the value at the end of the chain. `source` stays the
+file the requested token is declared in; `alias` adds the original reference,
+the token at the end of the chain, and the file that token is declared in.
+Tokens whose value is not a reference have no `alias` field. An alias without
+its own `$type` takes the first `$type` along its chain.
+
+With `"tokens": { "files": ["tokens/base.json", "tokens/semantic.json"] }`,
+
+`tokens/base.json`:
+
+```json
+{ "color": { "$type": "color", "blue": { "600": { "$value": "#1c7ed6" } } } }
+```
+
+`tokens/semantic.json`:
+
+```json
+{
+  "color": {
+    "brand": { "600": { "$value": "{color.blue.600}" } },
+    "action": {
+      "primary": { "$value": "{color.brand.600}", "$description": "Primary buttons and links." }
+    }
+  }
+}
+```
+
+`get_design_token` with `{ "name": "color.action.primary" }` returns:
+
+```json
+{
+  "name": "color.action.primary",
+  "value": "#1c7ed6",
+  "source": "tokens/semantic.json",
+  "type": "color",
+  "description": "Primary buttons and links.",
+  "alias": {
+    "reference": "{color.brand.600}",
+    "resolvedName": "color.blue.600",
+    "resolvedSource": "tokens/base.json"
+  }
+}
+```
+
+Only whole-value references are followed: `"1px solid {color.border}"` is
+returned as written. A reference to a name no source defines, and a chain that
+loops back on itself (`a → b → a`), return a tool error naming the chain.
+`list_design_tokens` lists aliases like any other token.
 
 ### W3C token JSON
 

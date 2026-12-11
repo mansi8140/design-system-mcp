@@ -122,16 +122,28 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
       description:
         "Look up one of the project's design tokens by its dotted name (for example 'color.primary'). " +
         'Returns its value and its source: the file it is defined in, or the token URL. ' +
+        "An alias token (whose $value is a reference such as '{color.brand.600}') returns the value at the end of " +
+        'its alias chain, plus an alias object with the original reference and the final token and its source. ' +
         'Use list_design_tokens to discover names.',
       inputSchema: {
         name: z.string().min(1).describe("Token name, e.g. 'color.primary'"),
       },
       outputSchema: {
         name: z.string(),
-        value: z.union([z.string(), z.number(), z.boolean()]),
+        value: z
+          .union([z.string(), z.number(), z.boolean()])
+          .describe("The token's value; for an alias, the value at the end of its alias chain"),
         source: z.string().describe('File the token is defined in (relative to the project root), or the token URL'),
         type: z.string().optional().describe('Token $type, e.g. color'),
         description: z.string().optional(),
+        alias: z
+          .object({
+            reference: z.string().describe("The token's own $value as written, e.g. '{color.brand.600}'"),
+            resolvedName: z.string().describe('The token at the end of the alias chain, whose value is returned'),
+            resolvedSource: z.string().describe('File (relative to the project root) or URL that final token is defined in'),
+          })
+          .optional()
+          .describe('Present only when the token is an alias'),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
