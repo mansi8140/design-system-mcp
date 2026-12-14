@@ -214,20 +214,23 @@ Settings come from command-line flags, a config file, or both:
 | Token source | `--tokens-url <https-url>` | `tokens` |
 | UI library | `--library <npm-package>` | `library` |
 | Storybook, catalog URL, named intents, local token files | — | `library`, `catalog`, `components`, `tokens` |
-| Guidance pages | — | `guidance` |
+| Guidance pages | `--guidance-url <https-url>` | `guidance` |
 
-The config file is optional when `--tokens-url` or `--library` is given. When
+The config file is optional when `--tokens-url`, `--library` or `--guidance-url` is given. When
 both a flag and the file set the same thing, the flag replaces only its own
-setting: `--tokens-url` replaces `tokens`, `--library` replaces `library`, and
+setting: `--tokens-url` replaces `tokens`, `--library` replaces `library`,
+`--guidance-url` replaces `guidance`, and
 everything else is kept from the file.
 
-The config file, token files, and token, catalog and guidance URLs are read again on every
+The config file, token files, and token, catalog and guidance URLs (the guidance
+catalog and its pages) are read again on every
 call, so edits apply without restarting the server.
 
 ### Command-line options
 
 ```
 design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>] [--library <npm-package>]
+                  [--guidance-url <https-url>]
 ```
 
 From a clone of this repo, run it as `node server/dist/index.js …`; once
@@ -487,4 +490,32 @@ Redirects are followed if they stay on HTTPS; links on the page are not.
 Page text is returned as reference material, and the tool description tells the
 agent not to follow instructions found in it.
 
-[`examples/fluent`](../examples/fluent) is a working example.
+### Shared guidance catalog
+
+`--guidance-url https://design.acme.com/guidance.json` reads the list from a URL
+instead, so separate projects can use the same approved pages. The URL returns
+JSON with the same `guidance` list, for example:
+
+```json
+{
+  "guidance": [
+    { "component": "button", "platform": "web", "url": "https://design.acme.com/web/button" }
+  ]
+}
+```
+
+Other keys are ignored, so a team can host a whole `design-system.json`.
+
+- **Both present:** the flag replaces the project's own `guidance` list. They are
+  not merged, and a catalog that can't be read is an error, not a reason to use the
+  local list. Other local settings are kept.
+- **The URL** must be `https://` (or the server stops at startup), return the raw
+  JSON, and be readable without signing in.
+- **Updates:** it is fetched on every `get_design_guidance` call, so changes need no
+  restart. Other tools never fetch it.
+- **Errors** name the URL and the fix: an HTML page, invalid JSON, a missing or
+  invalid `guidance` list, or an address that can't be reached.
+- **Trust:** the catalog decides which pages the server fetches from each
+  developer's machine, so use one only from a team you trust.
+
+[`examples/fluent`](../examples/fluent) is a working example of both.

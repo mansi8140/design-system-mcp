@@ -202,7 +202,7 @@ test('with no config file and no flags, tools say how to configure the server', 
   const client = await connect(t, project, []);
   const res = await call(client, 'list_components');
   assert.equal(res.isError, true);
-  assert.match(res.content[0].text, /Could not read design system config at .*design-system\.json.*pass --tokens-url and\/or --library/);
+  assert.match(res.content[0].text, /Could not read design system config at .*design-system\.json.*pass --tokens-url, --library and\/or --guidance-url/);
 });
 
 test('an invalid flag stops the server at startup with a message naming it', () => {

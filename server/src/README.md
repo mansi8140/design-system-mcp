@@ -5,10 +5,10 @@ Read the files in this order. Each one only uses files listed above it, plus
 
 | # | File | What it does | Lines |
 |---|---|---|---|
-| 1 | [`index.ts`](index.ts) | Command line: reads the flags (`--project`, `--config`, `--tokens-url`, `--library`), checks them, and starts the server over stdio. | 60 |
+| 1 | [`index.ts`](index.ts) | Command line: reads the flags (`--project`, `--config`, `--tokens-url`, `--library`, `--guidance-url`), checks them, and starts the server over stdio. | 67 |
 | 2 | [`server.ts`](server.ts) | Creates the MCP server, then registers the tools and the prompt. Nothing else. | 21 |
 | 3 | [`tools.ts`](tools.ts) | The five tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 203 |
-| 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags over it, and validates it. Every lookup starts here. | 196 |
+| 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags over it, and validates it. Every lookup starts here. | 214 |
 | | **Tokens** | | |
 | 5 | [`tokens/tokens.ts`](tokens/tokens.ts) | `get_design_token` and `list_design_tokens`: reads the token files or URL into one map of name → value and source. | 281 |
 | 6 | [`tokens/designMd.ts`](tokens/designMd.ts) | Turns a Markdown design guide (YAML front matter plus prose) into token JSON. | 89 |
@@ -19,11 +19,11 @@ Read the files in this order. Each one only uses files listed above it, plus
 | 10 | [`components/storybook.ts`](components/storybook.ts) | Reads a Storybook's `index.json` for docs links. | 128 |
 | 11 | [`components/packages.ts`](components/packages.ts) | `getInstalledVersion`: finds a package in `node_modules` and reads its version. | 30 |
 | | **Guidance** | | |
-| 12 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: picks the pages configured for a component and platform, and returns their excerpts. | 186 |
+| 12 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 226 |
 | 13 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 203 |
 | 14 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 72 |
 | | **Prompt** | | |
-| 15 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 111 |
+| 15 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
 | | **Shared** | | |
 | | [`shared/errors.ts`](shared/errors.ts) | `ResolveError`: an error whose message is shown to the agent. | 2 |
 | | [`shared/fetchUrl.ts`](shared/fetchUrl.ts) | HTTPS-only fetching with a timeout, used for token URLs, catalogs, Storybook and guidance pages. | 76 |

@@ -195,11 +195,11 @@ test('an unconfigured platform or component is an error naming what is available
   const client = await connectWith(t, larkspur());
   const platform = await ask(client, { component: 'ticket-button', platform: 'wallboard' });
   assert.equal(platform.isError, true);
-  assert.match(platform.content[0].text, /on platform "wallboard"\. Available platforms for this component: Kiosk, handheld\./);
+  assert.match(platform.content[0].text, /on platform "wallboard" in .*design-system\.json\. Available platforms for this component: Kiosk, handheld\./);
 
   const component = await ask(client, { component: 'slider', platform: 'kiosk' });
   assert.equal(component.isError, true);
-  assert.match(component.content[0].text, /"slider"\. Components with guidance: ticket-button, alert\./);
+  assert.match(component.content[0].text, /"slider" in .*design-system\.json\. Components with guidance: ticket-button, alert\./);
   assert.deepEqual(requests, []);
 });
 

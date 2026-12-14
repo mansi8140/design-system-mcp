@@ -75,6 +75,14 @@ const GuidancePage = z.strictObject({
   url: httpsUrl('guidance url'),
 });
 
+const GuidancePages = z.array(GuidancePage).min(1);
+
+/**
+ * What --guidance-url must return: the same "guidance" list design-system.json
+ * uses. Other keys are ignored, so a team can host its whole design-system.json.
+ */
+export const GuidanceCatalogDocument = z.object({ guidance: GuidancePages });
+
 const DesignSystemConfig = z.object({
   $schema: z.string().optional(),
   name: z.string().optional(),
@@ -88,7 +96,7 @@ const DesignSystemConfig = z.object({
     .optional(),
   tokens: TokenSources.optional(),
   /** Optional: documentation pages with usage guidance, one per component and platform. */
-  guidance: z.array(GuidancePage).min(1).optional(),
+  guidance: GuidancePages.optional(),
 });
 
 export type ComponentMapping = z.infer<typeof ComponentMapping>;
@@ -106,6 +114,8 @@ export interface ConfigOverrides {
   tokensUrl?: string;
   /** --library: replaces "library". */
   library?: string;
+  /** --guidance-url: replaces "guidance" with a shared catalog, fetched when guidance is asked for. */
+  guidanceUrl?: string;
 }
 
 /** Where the server's settings come from: the project, its config file, and any flags. */
@@ -116,7 +126,7 @@ export interface ConfigSource {
 }
 
 const hasOverrides = (o: ConfigOverrides | undefined): o is ConfigOverrides =>
-  !!o && (o.tokensUrl !== undefined || o.library !== undefined);
+  !!o && (o.tokensUrl !== undefined || o.library !== undefined || o.guidanceUrl !== undefined);
 
 /** Applies flags to a config object, before validation, so flags are checked by the same schema as the file. */
 function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Record<string, unknown> {
@@ -124,11 +134,17 @@ function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Reco
     ...json,
     ...(o.tokensUrl !== undefined ? { tokens: { url: o.tokensUrl } } : {}),
     ...(o.library !== undefined ? { library: o.library } : {}),
+    // The catalog is remote, so it is read by guidance.ts; here the file's own list is only set aside.
+    ...(o.guidanceUrl !== undefined ? { guidance: undefined } : {}),
   };
 }
 
 function describeFlags(o: ConfigOverrides): string {
-  return [o.tokensUrl !== undefined ? '--tokens-url' : null, o.library !== undefined ? '--library' : null]
+  return [
+    o.tokensUrl !== undefined ? '--tokens-url' : null,
+    o.library !== undefined ? '--library' : null,
+    o.guidanceUrl !== undefined ? '--guidance-url' : null,
+  ]
     .filter(Boolean)
     .join(' and ');
 }
@@ -139,8 +155,10 @@ function describeFlags(o: ConfigOverrides): string {
  */
 export function validateOverrides(o: ConfigOverrides): string | null {
   const parsed = DesignSystemConfig.safeParse(applyOverrides({}, o));
-  if (parsed.success) return null;
-  return parsed.error.issues
+  const guidanceUrl = httpsUrl('--guidance-url').optional().safeParse(o.guidanceUrl);
+  const issues = [...(parsed.error?.issues ?? []), ...(guidanceUrl.error?.issues ?? [])];
+  if (!issues.length) return null;
+  return issues
     .map((issue) => {
       const flag = issue.path[0] === 'tokens' ? '--tokens-url' : issue.path[0] === 'library' ? '--library' : null;
       const message =
@@ -168,7 +186,7 @@ export async function loadConfig(source: ConfigSource): Promise<DesignSystemConf
     if (!missing || !hasOverrides(overrides)) {
       throw new Error(
         `Could not read design system config at ${configPath}: ${(err as Error).message}` +
-          (missing ? '. Create it, or pass --tokens-url and/or --library to the server instead.' : ''),
+          (missing ? '. Create it, or pass --tokens-url, --library and/or --guidance-url to the server instead.' : ''),
       );
     }
   }

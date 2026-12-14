@@ -40,6 +40,63 @@ Each excerpt comes back with its heading and the page's URL, so you can check th
 answer. Asking for a platform that isn't listed, such as `android`, returns an
 error naming the platforms that are; it never falls back to another platform.
 
+## Share one list between projects
+
+Teams on different machines can use the same approved pages without sharing files.
+The design-system team hosts the list once, and each project points at its URL.
+
+**The design-system team** hosts this JSON at an HTTPS address, for example as
+`guidance.json`:
+
+```json
+{
+  "name": "Microsoft Fluent 2",
+  "guidance": [
+    {
+      "component": "button",
+      "platform": "web",
+      "url": "https://fluent2.microsoft.design/components/web/react/core/button/usage"
+    },
+    {
+      "component": "button",
+      "platform": "ios",
+      "url": "https://fluent2.microsoft.design/components/ios/core/button/usage"
+    }
+  ]
+}
+```
+
+The URL must return the raw JSON, not a web page showing it, and be readable
+without signing in.
+
+**Each developer** adds this `.mcp.json` to the root of their own project, with
+their path to the built server and the team's URL, and starts `claude` there:
+
+```json
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/absolute/path/to/design-system-mcp/server/dist/index.js",
+        "--guidance-url", "https://design.example.com/guidance.json"
+      ]
+    }
+  }
+}
+```
+
+No `design-system.json` is needed. To add Android, the design-system team adds one
+entry to the hosted file. Every project sees it on its next question, without a
+restart, once the host serves the new version; some hosts cache files for a few
+minutes.
+
+If a project also has its own `guidance` list, `--guidance-url` replaces it; the
+two are not merged. The project's component library, tokens and other settings
+stay its own. If the hosted file can't be read, the tool reports the problem
+instead of using the local list.
+
 ## Use your own documentation
 
 Replace the entries in `design-system.json` with your company's pages. The

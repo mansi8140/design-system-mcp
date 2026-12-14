@@ -6,15 +6,20 @@ import { defaultConfigPath, validateOverrides, type ConfigOverrides } from './co
 import { createServer } from './server.js';
 
 const USAGE = `Usage: design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>] [--library <npm-package>]
+                         [--guidance-url <https-url>]
 
   --project     Project whose node_modules and config are used.
                 Defaults to $DESIGN_SYSTEM_PROJECT, then the current directory.
   --config      Config file. Defaults to <project>/design-system.json.
-                Optional when --tokens-url or --library is given.
+                Optional when any of the flags below is given.
   --tokens-url  HTTPS URL of the design tokens: W3C token JSON or a Markdown
                 design guide (DESIGN.md). Replaces "tokens" from the config file.
   --library     npm package name of the UI library installed in the project,
-                e.g. @mantine/core. Replaces "library" from the config file.`;
+                e.g. @mantine/core. Replaces "library" from the config file.
+  --guidance-url
+                HTTPS URL of a shared guidance catalog: JSON with a "guidance"
+                list, as in design-system.json. Replaces "guidance" from the
+                config file.`;
 
 let values;
 try {
@@ -24,6 +29,7 @@ try {
       config: { type: 'string' },
       'tokens-url': { type: 'string' },
       library: { type: 'string' },
+      'guidance-url': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   }));
@@ -40,6 +46,7 @@ if (values.help) {
 const overrides: ConfigOverrides = {
   ...(values['tokens-url'] !== undefined ? { tokensUrl: values['tokens-url'] } : {}),
   ...(values.library !== undefined ? { library: values.library } : {}),
+  ...(values['guidance-url'] !== undefined ? { guidanceUrl: values['guidance-url'] } : {}),
 };
 const invalid = validateOverrides(overrides);
 if (invalid) {

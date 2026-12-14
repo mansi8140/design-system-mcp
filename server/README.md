@@ -95,6 +95,7 @@ fictional.
 
 ```
 design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>] [--library <npm-package>]
+                  [--guidance-url <https-url>]
 ```
 
 | Option | Meaning |
@@ -103,6 +104,7 @@ design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>]
 | `--config <file>` | Config file. Defaults to `<project>/design-system.json`. Optional when a flag below is given. |
 | `--tokens-url <https-url>` | Token source. Replaces `tokens` from the config file. |
 | `--library <npm-package>` | UI library installed in the project. Replaces `library` from the config file. |
+| `--guidance-url <https-url>` | Shared list of guidance pages: JSON with a `guidance` list, as in `design-system.json`. Replaces `guidance` from the config file. |
 
 A `design-system.json` adds what flags can't express: local token files, guidance pages, a
 Storybook link for docs pages, a shared component catalog URL, and named design

@@ -10,6 +10,7 @@ function describeFlags(opts: ConfigSource): string {
   const flags = [
     o.tokensUrl !== undefined ? `--tokens-url ${o.tokensUrl}` : null,
     o.library !== undefined ? `--library ${o.library}` : null,
+    o.guidanceUrl !== undefined ? `--guidance-url ${o.guidanceUrl}` : null,
   ].filter(Boolean);
   return flags.length ? ` (if present), with server flags ${flags.join(', ')}` : '';
 }
