@@ -7,6 +7,8 @@ An MCP server that tells coding agents what a project's design system really is:
 - **Components** of the UI library installed in the project, with the exact installed
   version and the import statement to use. They are read from the package's
   TypeScript declarations; the library's code is never run.
+- **Design guidance** quoted from your own documentation pages, per component and
+  platform, with the section heading and URL it came from.
 
 Requires Node.js 20 or later.
 
@@ -102,7 +104,7 @@ design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>]
 | `--tokens-url <https-url>` | Token source. Replaces `tokens` from the config file. |
 | `--library <npm-package>` | UI library installed in the project. Replaces `library` from the config file. |
 
-A `design-system.json` adds what flags can't express: local token files, a
+A `design-system.json` adds what flags can't express: local token files, guidance pages, a
 Storybook link for docs pages, a shared component catalog URL, and named design
 intents such as `primary-action`. Its JSON schema ships in this package as
 `design-system.schema.json`. When both exist, each flag replaces only its own
@@ -113,7 +115,8 @@ setting.
   "$schema": "./node_modules/@mansi8140/design-system-mcp/design-system.schema.json",
   "library": { "package": "@primer/react", "storybook": "https://primer.style/react/storybook" },
   "components": { "primary-action": { "package": "@primer/react", "export": "Button" } },
-  "tokens": { "files": ["tokens/color.json"] }
+  "tokens": { "files": ["tokens/color.json"] },
+  "guidance": [{ "component": "button", "platform": "web", "url": "https://design.acme.com/web/button" }]
 }
 ```
 
@@ -125,10 +128,15 @@ setting.
 | `list_design_tokens` | Token names and types, optionally under a prefix such as `colors`. |
 | `list_components` | Every component the project can use, with intent, import, installed version and source. Optional `query` filter. |
 | `resolve_component` | One component by design intent (`primary-action`) or name (`ActionIcon`). |
+| `get_design_guidance` | Excerpts from the documentation pages configured for one component on one platform, with headings and source URL. Optional `query`. |
 | `review_figma_frame` (prompt) | Reviews a Figma frame against the project's components and tokens, using a connected Figma MCP server. |
 
 A component whose package is not installed is still listed, with `"installed": false`
 and `"version": null`.
+
+Each `guidance` page must be an HTTPS page, readable without signing in, whose text
+is in its HTML; JavaScript is not run and links are not followed. An unconfigured
+platform is an error listing the available ones, never another platform's guidance.
 
 ## How it works
 

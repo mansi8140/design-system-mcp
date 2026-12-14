@@ -66,6 +66,15 @@ const TokenSources = z.union([TokenFiles, TokenUrl], {
   error: 'tokens must be either { "files": [...] } or { "url": "https://..." }, not both',
 });
 
+const GuidancePage = z.strictObject({
+  /** The project's own name for the component, e.g. "button". */
+  component: z.string().trim().min(1),
+  /** The project's own name for the platform, e.g. "web" or "ios". */
+  platform: z.string().trim().min(1),
+  /** HTTPS URL of the documentation page (HTML) with that platform's guidance. */
+  url: httpsUrl('guidance url'),
+});
+
 const DesignSystemConfig = z.object({
   $schema: z.string().optional(),
   name: z.string().optional(),
@@ -78,10 +87,13 @@ const DesignSystemConfig = z.object({
     .union([LibraryItem.transform((v) => [v]), z.array(LibraryItem).min(1)], { error: LIBRARY_HELP })
     .optional(),
   tokens: TokenSources.optional(),
+  /** Optional: documentation pages with usage guidance, one per component and platform. */
+  guidance: z.array(GuidancePage).min(1).optional(),
 });
 
 export type ComponentMapping = z.infer<typeof ComponentMapping>;
 export type TokenSources = z.infer<typeof TokenSources>;
+export type GuidancePage = z.infer<typeof GuidancePage>;
 export type DesignSystemConfig = z.infer<typeof DesignSystemConfig>;
 
 /**

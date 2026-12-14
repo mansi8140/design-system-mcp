@@ -1,0 +1,72 @@
+/** Question and filler words, which say nothing about which section answers a query. */
+const STOPWORDS = new Set(
+  (
+    'a about all also an and any are as at be been both but by can could did do does each either for from get go goes ' +
+    'had has have how i if in into is it its me my of on one or our recommend recommended should so than that the their ' +
+    'them then there these they this those to together use used uses using versus vs want was we were what when where ' +
+    'which while who why will with would you your'
+  ).split(' '),
+);
+
+const segmenter = new Intl.Segmenter('en', { granularity: 'word' });
+
+/** Cuts common English endings so "submitting" finds "submit" and "navigation" finds "navigate". */
+function stem(word: string): string {
+  const base = word.replace(/i(?:es|ed)$/, 'y');
+  const cut = base.replace(/(?:ions?|ings?|ed|es|s|e)$/, '');
+  return (cut.length >= 3 ? cut : base).replace(/([^aeiou])\1$/, '$1');
+}
+
+/** The distinct words of a text: stem → the word as first written, in lower case. */
+function wordsOf(text: string, keepStopwords = false): Map<string, string> {
+  const words = new Map<string, string>();
+  for (const { segment, isWordLike } of segmenter.segment(text.normalize('NFKC').toLowerCase())) {
+    if (!isWordLike || (!keepStopwords && STOPWORDS.has(segment))) continue;
+    if (!words.has(stem(segment))) words.set(stem(segment), segment);
+  }
+  return words;
+}
+
+export interface Match<T> {
+  item: T;
+  /** Query words found in the item. */
+  matched: string[];
+}
+
+/**
+ * Ranks items by how many query words they contain, rare words counting more and
+ * words in the headings more again. Matches words, not meaning. An item needs a third
+ * of the query's words and 40% of the best score, so one stray word is not evidence.
+ * `common` holds words every item is about, such as the component's own name; they
+ * are ignored unless the query has no others.
+ */
+export function search<T extends { path: string[]; text: string }>(items: T[], query: string, common: string): Match<T>[] {
+  const commonWords = wordsOf(common);
+  let terms = [...wordsOf(query)];
+  const specific = terms.filter(([s]) => !commonWords.has(s));
+  if (specific.length) terms = specific;
+  // A query of only filler words ("when to use") is searched as written.
+  const fillerOnly = !terms.length;
+  if (fillerOnly) terms = [...wordsOf(query, true)];
+
+  const indexed = items.map((item) => ({
+    item,
+    text: wordsOf(item.text, fillerOnly),
+    heading: wordsOf(item.path.join(' '), fillerOnly),
+  }));
+  const weights = new Map(
+    terms.map(([s]) => {
+      const found = indexed.filter((i) => i.text.has(s) || i.heading.has(s)).length;
+      return [s, Math.log(1 + items.length / Math.max(found, 1))];
+    }),
+  );
+  const ranked = indexed
+    .map(({ item, text, heading }) => {
+      const hits = terms.filter(([s]) => text.has(s) || heading.has(s));
+      const score = hits.reduce((sum, [s]) => sum + weights.get(s)! * (heading.has(s) ? 1.5 : 1), 0);
+      return { item, matched: hits.map(([, word]) => word), score };
+    })
+    .filter(({ matched }) => matched.length > 0 && matched.length >= terms.length / 3)
+    .sort((a, b) => b.score - a.score);
+  return ranked.filter((r) => r.score >= ranked[0].score * 0.4).map(({ item, matched }) => ({ item, matched }));
+}

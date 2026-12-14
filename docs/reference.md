@@ -5,17 +5,19 @@ start with the [README](../README.md); for how the code fits together, see
 [How the server works](architecture.md).
 
 The example results on this page are what the server returns for the repo's
-[`examples/react`](../examples/react) project.
+[`examples/react`](../examples/react) project, except for `get_design_guidance`,
+which uses [`examples/fluent`](../examples/fluent).
 
-- [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components)
+- [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components), [`get_design_guidance`](#get_design_guidance)
 - [Prompt: `review_figma_frame`](#prompt-review_figma_frame)
 - [Configuration](#configuration): [where settings come from](#where-settings-come-from), [command-line options](#command-line-options), [`design-system.json`](#design-systemjson)
 - [Design tokens](#design-tokens): [aliases](#aliases), [W3C token JSON](#w3c-token-json), [Markdown design guides](#markdown-design-guides-designmd), [token URLs](#token-urls)
 - [Components](#components): [from an npm package](#from-an-npm-package), [Storybook docs links](#storybook-docs-links), [named intents: catalogs and inline mappings](#named-intents-catalogs-and-inline-mappings)
+- [Design guidance](#design-guidance)
 
 ## Tools
 
-All four tools are read-only. Each returns its result both as JSON text and as
+All five tools are read-only. Each returns its result both as JSON text and as
 `structuredContent`. A problem (unknown name, unreadable source, invalid config)
 comes back as a tool error whose text says what to fix.
 
@@ -134,6 +136,50 @@ reported as unknown:
 that is not installed). If nothing is configured (for example only a token URL),
 `components` is empty and `message` explains how to connect a component library.
 
+### `get_design_guidance`
+
+Input: a configured component and platform, and optionally a query.
+
+```json
+{ "component": "button", "platform": "ios", "query": "Save and Cancel in a navigation bar" }
+```
+
+```json
+{
+  "component": "button",
+  "platform": "ios",
+  "query": "Save and Cancel in a navigation bar",
+  "sources": [{ "url": "https://fluent2.microsoft.design/components/ios/core/button/usage" }],
+  "count": 1,
+  "sections": [
+    {
+      "heading": "Follow native patterns",
+      "path": ["Button Preview", "Layout", "Follow native patterns"],
+      "excerpt": "In iOS, the Back button always goes at the top left in the navigation bar. …",
+      "source": "https://fluent2.microsoft.design/components/ios/core/button/usage",
+      "matched": ["save", "cancel", "navigation", "bar"]
+    }
+  ]
+}
+```
+
+Returns text quoted from the pages [configured](#design-guidance) for that
+component and platform; the agent interprets it. Names ignore case, spaces and
+punctuation (`iOS` is `ios`, `SplitButton` is `split-button`).
+
+- **Without a query**, sections come in page order, up to about 12,000 characters.
+- **With a query**, up to five sections come back, best match first. `matched`
+  lists the query words each one contains. The search compares words (with common
+  English endings removed), not meaning, so a match is a candidate, not proof.
+- **Nothing relevant** gives `count: 0` and a `message` naming the page's sections.
+- **An unconfigured platform** is a tool error naming the platforms available for
+  that component. No other platform's guidance is substituted.
+- **An unreadable page** is a tool error saying why. If only some of several pages
+  fail, the rest are returned and `message` names the failure.
+
+`redirectedTo` is added to a source when the page redirected. A section longer
+than 1,500 characters is split into several excerpts under the same heading.
+
 ## Prompt: `review_figma_frame`
 
 Argument: `figma_url` (required), a link to a Figma frame that includes its `node-id`.
@@ -168,13 +214,14 @@ Settings come from command-line flags, a config file, or both:
 | Token source | `--tokens-url <https-url>` | `tokens` |
 | UI library | `--library <npm-package>` | `library` |
 | Storybook, catalog URL, named intents, local token files | — | `library`, `catalog`, `components`, `tokens` |
+| Guidance pages | — | `guidance` |
 
 The config file is optional when `--tokens-url` or `--library` is given. When
 both a flag and the file set the same thing, the flag replaces only its own
 setting: `--tokens-url` replaces `tokens`, `--library` replaces `library`, and
 everything else is kept from the file.
 
-The config file, token files and token and catalog URLs are read again on every
+The config file, token files, and token, catalog and guidance URLs are read again on every
 call, so edits apply without restarting the server.
 
 ### Command-line options
@@ -214,6 +261,7 @@ Every key is optional. Its JSON schema is
 | `catalog` | `{ "url": "https://..." }`: shared named intents | [Named intents](#named-intents-catalogs-and-inline-mappings) |
 | `components` | Named intents mapped inline | [Named intents](#named-intents-catalogs-and-inline-mappings) |
 | `tokens` | `{ "files": [...] }` (relative to the config file) or `{ "url": "https://..." }`, not both | [Design tokens](#design-tokens) |
+| `guidance` | `[{ "component", "platform", "url" }]`: documentation pages with usage guidance | [Design guidance](#design-guidance) |
 
 The example project's [`design-system.json`](../examples/react/design-system.json)
 uses `library`, one inline intent, and two token files.
@@ -400,3 +448,43 @@ host its own `design-system.json` as the catalog). It must be HTTPS and return
 the raw JSON file, not a documentation or login page; JSON served as
 `text/plain`, as raw file hosts do, is accepted. It is fetched on every call.
 Versions always come from the project's own `node_modules`.
+
+## Design guidance
+
+`guidance` lists the documentation pages `get_design_guidance` may read. It works
+on its own, without tokens or a library:
+
+```json
+{
+  "name": "Acme",
+  "guidance": [
+    { "component": "button", "platform": "web", "url": "https://design.acme.com/web/button" },
+    { "component": "button", "platform": "kiosk", "url": "https://design.acme.com/kiosk/button" }
+  ]
+}
+```
+
+All three keys are required. Component and platform names are your own. Entries
+that share a component and platform are read together.
+
+**Supported pages.** An HTML page served over HTTPS, readable without signing in,
+with its text in the HTML: static or server-rendered documentation. The server
+reads `<main>`, or else the longest `<article>`, or else the whole body, and keeps
+headings, paragraphs, lists, tables and code blocks in order. It leaves out
+navigation, footers, scripts, styles, form controls, hidden elements and loose
+text made only of links.
+
+**Not supported:**
+
+- pages that build their text with JavaScript, and pages behind a login (both are
+  reported as errors);
+- Markdown, PDF and JSON (reported as errors);
+- text in images, including their alt text, and video;
+- content in hidden tabs or panels, which is left out **without** a message.
+
+Only the configured URLs are fetched, on every call, with a 10-second timeout.
+Redirects are followed if they stay on HTTPS; links on the page are not.
+Page text is returned as reference material, and the tool description tells the
+agent not to follow instructions found in it.
+
+[`examples/fluent`](../examples/fluent) is a working example.

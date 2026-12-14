@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "design-system.json",
-  "description": "Maps design intents to the components a project actually uses, and says where its design tokens live. Every section is optional, so a company can configure only its token source.",
+  "description": "Maps design intents to the components a project actually uses, and says where its design tokens live. Every section is optional, so a company can configure only its token source, or only its guidance pages.",
   "type": "object",
   "properties": {
     "$schema": { "type": "string" },
@@ -67,6 +67,26 @@
           "additionalProperties": false
         }
       ]
+    },
+    "guidance": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Optional. Documentation pages with usage guidance for a component on one platform, read by get_design_guidance. Component and platform names are your own. Several entries may share a component and platform; all their pages are read.",
+      "items": {
+        "type": "object",
+        "required": ["component", "platform", "url"],
+        "properties": {
+          "component": { "type": "string", "minLength": 1, "description": "Component name, e.g. button" },
+          "platform": { "type": "string", "minLength": 1, "description": "Platform name, e.g. web or ios" },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "HTTPS URL of the documentation page (HTML, readable without signing in). Fetched on every call; links on it are not followed."
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false,

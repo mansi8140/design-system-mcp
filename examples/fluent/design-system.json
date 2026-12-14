@@ -1,0 +1,16 @@
+{
+  "$schema": "../../server/design-system.schema.json",
+  "name": "Microsoft Fluent 2",
+  "guidance": [
+    {
+      "component": "button",
+      "platform": "web",
+      "url": "https://fluent2.microsoft.design/components/web/react/core/button/usage"
+    },
+    {
+      "component": "button",
+      "platform": "ios",
+      "url": "https://fluent2.microsoft.design/components/ios/core/button/usage"
+    }
+  ]
+}

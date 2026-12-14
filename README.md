@@ -10,10 +10,12 @@ uses the project's real tokens and components instead of guesses:
 - **Components** from the UI library installed in the project, with the exact
   installed version and the import statement to use, plus any design intents you
   name yourself (for example `primary-action` → `Button`).
+- **Design guidance** quoted from your own documentation pages, per component and
+  platform, with the section heading and URL it came from.
 - **A Figma review prompt** that has the agent compare a Figma frame with those
   tokens and components, and propose changes before editing anything.
 
-The server only reads: config, token files and URLs, and the project's
+The server only reads: config, token files and URLs, guidance pages, and the project's
 `node_modules`. It never edits files or runs the UI library's code.
 
 ## What you need
@@ -113,8 +115,8 @@ Once the package is published to npm as `@mansi8140/design-system-mcp`, replace
 `"command": "node"` and the path with `"command": "npx"` and
 `"-y", "@mansi8140/design-system-mcp@0.1.0"`.
 
-For local token files, a Storybook link, a shared component catalog, or your own
-intent names, add a `design-system.json` to your project; see the
+For local token files, guidance pages, a Storybook link, a shared component
+catalog, or your own intent names, add a `design-system.json` to your project; see the
 [configuration reference](docs/reference.md#configuration).
 
 ## Documentation
@@ -131,6 +133,7 @@ intent names, add a `design-system.json` to your project; see the
 |---|---|
 | [`server/`](server) | The MCP server (TypeScript, stdio). Sources in [`server/src`](server/src) (start with its [reading order](server/src/README.md)), end-to-end tests in [`server/test`](server/test). |
 | [`examples/react/`](examples/react) | A React + Mantine app with a [`design-system.json`](examples/react/design-system.json), a token file and an example design guide. |
+| [`examples/fluent/`](examples/fluent) | Configuration only: button guidance for web and iOS from the Fluent 2 documentation. |
 | [`docs/`](docs) | How the server works, and the full reference. |
 | [`.mcp.json`](.mcp.json) | Registers the server with Claude Code for this repo, against `examples/react`. |
 
@@ -142,14 +145,14 @@ intent names, add a `design-system.json` to your project; see the
 ```
 
 The tests start the built server over stdio, as an MCP client would, and serve
-token, catalog and Storybook URLs from a local HTTPS server, so they need no
+token, catalog, Storybook and guidance URLs from a local HTTPS server, so they need no
 network access. They need `openssl` on your `PATH` to create that server's
 temporary certificate.
 
 ## Trademarks and third-party software
 
-Library and product names in this repository, such as Mantine, Primer, Carbon and
-Storybook, are used only to show which packages and formats the server works
+Library and product names in this repository, such as Mantine, Primer, Carbon,
+Fluent and Storybook, are used only to show which packages and formats the server works
 with. They belong to their owners, who are not affiliated with this project and
 do not endorse it. The example design guide and its values are fictional.
 

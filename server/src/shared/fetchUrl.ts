@@ -11,12 +11,14 @@ export interface FetchedText {
 }
 
 /**
- * Fetches a configured HTTPS URL as text. Shared by token and component-catalog
- * URLs so both enforce the same rules: HTTPS only (redirects included), a
- * timeout, a successful status, and no HTML documentation or login pages.
+ * Fetches a configured HTTPS URL as text. Shared by token, component-catalog,
+ * Storybook and guidance URLs so all enforce the same rules: HTTPS only
+ * (redirects included), a timeout, and a successful status.
  *
  * `what` names the content in errors, e.g. "design tokens"; `key` is the config
- * key to fix, e.g. "tokens.url".
+ * key to fix, e.g. "tokens.url". HTML is refused unless `html` is "require":
+ * data URLs must not return a documentation or login page, while guidance URLs
+ * must return a page.
  */
 export async function fetchHttpsText(
   url: string,
@@ -25,7 +27,8 @@ export async function fetchHttpsText(
     key,
     accept,
     expected,
-  }: { what: string; key: string; accept: string; expected: string },
+    html = "refuse",
+  }: { what: string; key: string; accept: string; expected: string; html?: "refuse" | "require" },
 ): Promise<FetchedText> {
   let res: Response;
   try {
@@ -55,6 +58,14 @@ export async function fetchHttpsText(
 
   const contentType = res.headers.get("content-type") ?? "(none)";
   const body = await res.text();
+  if (html === "require") {
+    if (!/html/i.test(contentType)) {
+      throw new ResolveError(
+        `${url} returned Content-Type ${contentType}, not ${expected}. Set ${key} to the address of the page itself.`,
+      );
+    }
+    return { body, contentType, finalUrl };
+  }
   if (/html/i.test(contentType) || /^\s*</.test(body)) {
     throw new ResolveError(
       `${url} returned an HTML page (Content-Type: ${contentType}), not ${expected}. ` +
