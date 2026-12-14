@@ -21,7 +21,7 @@ Read the files in this order. Each one only uses files listed above it, plus
 | | **Guidance** | | |
 | 12 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 226 |
 | 13 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 203 |
-| 14 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 72 |
+| 14 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 78 |
 | | **Prompt** | | |
 | 15 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
 | | **Shared** | | |

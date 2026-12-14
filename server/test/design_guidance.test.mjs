@@ -46,12 +46,20 @@ const HANDHELD = `<html><body><div class="menu"><p>Menu outside the article</p><
 const WALLBOARD = `<html><body><nav>Sidebar navigation</nav><aside><p>Sidebar promo</p></aside>
 <div>Alerts appear above every dial on the wallboard.</div><h2>Priority</h2><div>Show one alert at a time.</div></body></html>`;
 
+/** Moss & Reed: one section places tiles, another styles them, and neither uses the word "style". */
+const TILE = `<main><h1>Tile</h1><p>A tile starts one task.</p>
+<h2>Follow the cabinet layout</h2><p>In the top strip, Keep sits at the right end. Abandon sits at the left end when paired with Keep.</p>
+<h2>Let lead tiles shine</h2><p>Give a single lead tile a filled surface. All others get a plain surface.</p>
+<h2>Spacing</h2><p>Leave one thumb width around each group.</p>
+<h2>Wording</h2><p>Start with a verb, even on a lead tile.</p></main>`;
+
 const LONG = `<main><h1>Notice</h1>${Array.from({ length: 20 }, (_, i) => `<h2>Rule ${i}</h2><p>${`Guidance number ${i}. `.repeat(60)}</p>`).join('')}</main>`;
 
 const ROUTES = {
   '/kiosk/ticket': [200, HTML, KIOSK],
   '/handheld/ticket': [200, HTML, HANDHELD],
   '/wallboard/alert': [200, HTML, WALLBOARD],
+  '/cabinet/tile': [200, HTML, TILE],
   '/long': [200, HTML, LONG],
   '/script-only': [200, HTML, '<html><body><div id="root"></div><noscript>Please enable JavaScript to read this documentation site.</noscript><script src="/app.js"></script></body></html>'],
   '/login': [200, HTML, '<html><body><h1>Larkspur staff</h1><p>Sign in with your staff account to continue to the docs.</p><form><input type="password"></form></body></html>'],
@@ -213,6 +221,25 @@ test('a query with no relevant evidence returns no sections and says so', async 
     assert.deepEqual(res.structuredContent.sections, []);
     assert.match(res.structuredContent.message, /No section .* matches .*Sections on the page: Ticket button, Placement, Standing height, Wording/);
   }
+});
+
+test('a styling question that also names a place returns the styling section, not only placement', async (t) => {
+  const client = await connectWith(t, one('tile', 'cabinet', '/cabinet/tile'));
+  const headings = async (query) => {
+    const res = await ask(client, { component: 'tile', platform: 'cabinet', query });
+    return res.structuredContent.sections.map((s) => s.heading);
+  };
+  // Only "lead" links the query to the styling section, but it is in that section's heading.
+  assert.deepEqual(await headings('How should a lead tile be styled in the top strip?'), [
+    'Follow the cabinet layout',
+    'Let lead tiles shine',
+  ]);
+  // A placement question still returns only placement.
+  assert.deepEqual(await headings('When Keep and Abandon are paired in the top strip, where does each go?'), [
+    'Follow the cabinet layout',
+  ]);
+  // One word in a heading is not evidence when nothing else on the page matches.
+  assert.deepEqual(await headings('lead tile haptic vibration sound'), []);
 });
 
 test('finds other forms of a query word', async (t) => {

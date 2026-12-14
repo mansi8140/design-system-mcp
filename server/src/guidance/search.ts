@@ -37,6 +37,8 @@ export interface Match<T> {
  * Ranks items by how many query words they contain, rare words counting more and
  * words in the headings more again. Matches words, not meaning. An item needs a third
  * of the query's words and 40% of the best score, so one stray word is not evidence.
+ * Once some item passes, an item whose own heading has a query word is kept too: a
+ * question about styling something in some place is not only about the place.
  * `common` holds words every item is about, such as the component's own name; they
  * are ignored unless the query has no others.
  */
@@ -53,6 +55,7 @@ export function search<T extends { path: string[]; text: string }>(items: T[], q
     item,
     text: wordsOf(item.text, fillerOnly),
     heading: wordsOf(item.path.join(' '), fillerOnly),
+    ownHeading: wordsOf(item.path.at(-1) ?? '', fillerOnly),
   }));
   const weights = new Map(
     terms.map(([s]) => {
@@ -61,12 +64,15 @@ export function search<T extends { path: string[]; text: string }>(items: T[], q
     }),
   );
   const ranked = indexed
-    .map(({ item, text, heading }) => {
+    .map(({ item, text, heading, ownHeading }) => {
       const hits = terms.filter(([s]) => text.has(s) || heading.has(s));
       const score = hits.reduce((sum, [s]) => sum + weights.get(s)! * (heading.has(s) ? 1.5 : 1), 0);
-      return { item, matched: hits.map(([, word]) => word), score };
+      return { item, matched: hits.map(([, word]) => word), score, named: hits.some(([s]) => ownHeading.has(s)) };
     })
-    .filter(({ matched }) => matched.length > 0 && matched.length >= terms.length / 3)
+    .filter(({ matched }) => matched.length > 0)
     .sort((a, b) => b.score - a.score);
-  return ranked.filter((r) => r.score >= ranked[0].score * 0.4).map(({ item, matched }) => ({ item, matched }));
+  const isEvidence = ({ matched }: { matched: string[] }) => matched.length >= terms.length / 3;
+  const best = ranked.find(isEvidence);
+  if (!best) return [];
+  return ranked.filter((r) => r.named || (isEvidence(r) && r.score >= best.score * 0.4)).map(({ item, matched }) => ({ item, matched }));
 }
