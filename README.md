@@ -125,6 +125,7 @@ catalog, or your own intent names, add a `design-system.json` to your project; s
 |---|---|
 | [How the server works](docs/architecture.md) | Follow a token and a component lookup through the code, and see who does what in a Figma review |
 | [Reference](docs/reference.md) | Look up every tool's input and output, the review prompt, flags, `design-system.json`, token formats and component sources |
+| [Example: reviewing an account deletion flow with GOV.UK guidance](docs/examples/govuk-account-deletion.md) | See how guidance from `get_design_guidance` led to one approved button change, and what a follow-up review confirmed |
 | [`server/README.md`](server/README.md) | Use the published npm package (this is its npm page) |
 
 ## Repository layout
