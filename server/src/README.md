@@ -1,29 +1,30 @@
 # Server source: reading order
 
 Read the files in this order. Each one only uses files listed above it, plus
-`shared/`. About 2,400 lines in all.
+`shared/`. About 3,300 lines in all.
 
 | # | File | What it does | Lines |
 |---|---|---|---|
 | 1 | [`index.ts`](index.ts) | Command line: reads the flags (`--project`, `--config`, `--tokens-url`, `--library`, `--guidance-url`), checks them, and starts the server over stdio. | 67 |
 | 2 | [`server.ts`](server.ts) | Creates the MCP server, then registers the tools and the prompt. Nothing else. | 21 |
-| 3 | [`tools.ts`](tools.ts) | The five tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 203 |
+| 3 | [`tools.ts`](tools.ts) | The six tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 264 |
 | 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags over it, and validates it. Every lookup starts here. | 214 |
 | | **Tokens** | | |
 | 5 | [`tokens/tokens.ts`](tokens/tokens.ts) | `get_design_token` and `list_design_tokens`: reads the token files or URL into one map of name → value and source. | 281 |
 | 6 | [`tokens/designMd.ts`](tokens/designMd.ts) | Turns a Markdown design guide (YAML front matter plus prose) into token JSON. | 89 |
 | | **Components** | | |
-| 7 | [`components/components.ts`](components/components.ts) | `resolve_component` and `list_components`: looks an intent up and adds the import statement and installed version. | 131 |
+| 7 | [`components/components.ts`](components/components.ts) | `resolve_component` and `list_components`: looks an intent up and adds the import statement and installed version. `resolveComponentMapping` is the same lookup, also returning the mapping, for `get_component_props`. | 142 |
 | 8 | [`components/componentSources.ts`](components/componentSources.ts) | `loadCatalog`: merges the library, the catalog URL and inline mappings into one map, in that order of priority. | 143 |
-| 9 | [`components/npmLibrary.ts`](components/npmLibrary.ts) | Finds the components a package exports by reading its `.d.ts` files, without running its code. The longest file; read it last. | 453 |
-| 10 | [`components/storybook.ts`](components/storybook.ts) | Reads a Storybook's `index.json` for docs links. | 128 |
-| 11 | [`components/packages.ts`](components/packages.ts) | `getInstalledVersion`: finds a package in `node_modules` and reads its version. | 30 |
+| 9 | [`components/npmLibrary.ts`](components/npmLibrary.ts) | Finds the components a package exports by reading its `.d.ts` files, without running its code, following re-exports into the packages it depends on. `openDeclarations` gives `get_component_props` the same reader. The longest file. | 699 |
+| 10 | [`components/props.ts`](components/props.ts) | `get_component_props`: finds a component's props type from its declaration and reads its members, types, literal choices and documented defaults; reports what it cannot read as unresolved. | 509 |
+| 11 | [`components/storybook.ts`](components/storybook.ts) | Reads a Storybook's `index.json` for docs links. | 128 |
+| 12 | [`components/packages.ts`](components/packages.ts) | `getInstalledVersion`: finds a package in `node_modules` and reads its version. | 30 |
 | | **Guidance** | | |
-| 12 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 226 |
-| 13 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 203 |
-| 14 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 78 |
+| 13 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 226 |
+| 14 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 203 |
+| 15 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 78 |
 | | **Prompt** | | |
-| 15 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
+| 16 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
 | | **Shared** | | |
 | | [`shared/errors.ts`](shared/errors.ts) | `ResolveError`: an error whose message is shown to the agent. | 2 |
 | | [`shared/fetchUrl.ts`](shared/fetchUrl.ts) | HTTPS-only fetching with a timeout, used for token URLs, catalogs, Storybook and guidance pages. | 76 |

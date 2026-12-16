@@ -5,10 +5,10 @@ start with the [README](../README.md); for how the code fits together, see
 [How the server works](architecture.md).
 
 The example results on this page are what the server returns for the repo's
-[`examples/react`](../examples/react) project, except for `get_design_guidance`,
-which uses [`examples/fluent`](../examples/fluent).
+[`examples/react`](../examples/react) project, except for `get_component_props`
+and `get_design_guidance`, which use [`examples/fluent`](../examples/fluent).
 
-- [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components), [`get_design_guidance`](#get_design_guidance)
+- [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components), [`get_component_props`](#get_component_props), [`get_design_guidance`](#get_design_guidance)
 - [Prompt: `review_figma_frame`](#prompt-review_figma_frame)
 - [Configuration](#configuration): [where settings come from](#where-settings-come-from), [command-line options](#command-line-options), [`design-system.json`](#design-systemjson)
 - [Design tokens](#design-tokens): [aliases](#aliases), [W3C token JSON](#w3c-token-json), [Markdown design guides](#markdown-design-guides-designmd), [token URLs](#token-urls)
@@ -17,7 +17,7 @@ which uses [`examples/fluent`](../examples/fluent).
 
 ## Tools
 
-All five tools are read-only. Each returns its result both as JSON text and as
+All six tools are read-only. Each returns its result both as JSON text and as
 `structuredContent`. A problem (unknown name, unreadable source, invalid config)
 comes back as a tool error whose text says what to fix.
 
@@ -135,6 +135,95 @@ reported as unknown:
 `message` is set when part of the list could not be read (for example a library
 that is not installed). If nothing is configured (for example only a token URL),
 `components` is empty and `message` explains how to connect a component library.
+
+### `get_component_props`
+
+Input: the same intent or component name as `resolve_component`, and optionally
+the props to ask about:
+`{ "intent": "Button", "props": ["appearance", "disabled", "type"] }`.
+Without `props`, every prop the reader can read is listed.
+
+For the Fluent Button in `examples/fluent` (descriptions shortened):
+
+```json
+{
+  "intent": "button",
+  "component": "Button",
+  "package": "@fluentui/react-components",
+  "import": "import { Button } from '@fluentui/react-components';",
+  "source": "library @fluentui/react-components",
+  "installed": true,
+  "version": "9.75.3",
+  "declaration": {
+    "file": "@fluentui/react-button/dist/index.d.ts",
+    "type": "const Button: ForwardRefComponent<ButtonProps>"
+  },
+  "propsType": {
+    "readFrom": [{ "type": "ButtonProps", "file": "@fluentui/react-button/dist/index.d.ts" }],
+    "unresolved": ["ComponentProps<ButtonSlots>", "RefAttributes<InferredElementRefType<ButtonProps>>"]
+  },
+  "partial": true,
+  "props": [
+    {
+      "name": "appearance",
+      "status": "declared",
+      "type": "'secondary' | 'primary' | 'outline' | 'subtle' | 'transparent'",
+      "required": false,
+      "choices": ["secondary", "primary", "outline", "subtle", "transparent"],
+      "exhaustive": true,
+      "default": "'secondary'",
+      "description": "A button can have its content and borders styled for greater emphasis or to be subtle. …",
+      "declaredIn": { "type": "ButtonProps", "file": "@fluentui/react-button/dist/index.d.ts" }
+    },
+    {
+      "name": "disabled",
+      "status": "declared",
+      "type": "boolean",
+      "required": false,
+      "choices": [true, false],
+      "exhaustive": true,
+      "default": "false",
+      "description": "A button can show that it cannot be interacted with.",
+      "declaredIn": { "type": "ButtonProps", "file": "@fluentui/react-button/dist/index.d.ts" }
+    },
+    {
+      "name": "type",
+      "status": "unverified",
+      "reason": "Not found in the parts of the props type this reader could read. The props type also includes ComponentProps<ButtonSlots>, RefAttributes<InferredElementRefType<ButtonProps>>, which this reader does not evaluate, so type may still be accepted. This does not mean it is invalid; check it with the TypeScript compiler."
+    }
+  ],
+  "note": "Partial: part of the props type could not be read from the declarations. …"
+}
+```
+
+The component, `import`, `package`, `version` and `source` are what
+`resolve_component` returns for the same input. `declaration` is where the
+component is actually declared: `@fluentui/react-components` re-exports
+`Button` from `@fluentui/react-button`, so the reader follows the re-export and
+each prop's `declaredIn` names that file. The public import stays the one to use.
+
+The reader works on the installed `.d.ts` files as text and runs no code. It
+reads the object members of the props type, and of non-generic type aliases and
+interfaces it is built from, including ones imported from other packages. It
+does not evaluate generic helpers (`Omit<...>`, Fluent's `ComponentProps<Slots>`),
+conditional or mapped types: those parts are listed in `propsType.unresolved`
+and the result is `partial`. In this example, `type` comes through
+`ComponentProps<ButtonSlots>` (the native `<button>` attributes), so it is
+`unverified`. The project's TypeScript compiler accepts `type="submit"`.
+
+| `status` | Meaning |
+|---|---|
+| `declared` | Found in the declarations, with its `type`, `required`, and the `declaredIn` file. |
+| `not-declared` | The whole props type was read (`partial: false`) and doesn't declare it. |
+| `unverified` | The props type is `partial` and the prop wasn't in the parts that were read. It may still be accepted: never treat it as invalid. |
+
+`choices` lists literal values, following non-generic aliases (Fluent's `size`
+is declared as `ButtonSize` and gives `small`, `medium`, `large`). `exhaustive`
+is `true` only for a closed set; a union with an open member such as
+`(string & {})` or `string` has `exhaustive: false`. `default` is set only when
+the declaration documents `@default`. A props type the reader doesn't follow at
+all (for example Mantine's polymorphic components) gives `partial: true`, no
+props read, and every requested prop `unverified`.
 
 ### `get_design_guidance`
 

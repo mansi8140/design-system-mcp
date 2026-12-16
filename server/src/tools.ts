@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ConfigSource } from './config.js';
 import { listComponents, resolveComponent } from './components/components.js';
+import { getComponentProps } from './components/props.js';
 import { getDesignGuidance } from './guidance/guidance.js';
 import { getDesignToken, listDesignTokens } from './tokens/tokens.js';
 
@@ -33,8 +34,30 @@ const componentShape = {
   docs: z.string().optional().describe("The component's page in the library's Storybook, when one is configured"),
 };
 
+const choice = z.union([z.string(), z.number(), z.boolean()]);
+
+const propShape = z.object({
+  name: z.string(),
+  status: z
+    .enum(['declared', 'not-declared', 'unverified'])
+    .describe(
+      'declared: found in the installed declarations. not-declared: the whole props type was read and has no such prop. ' +
+        'unverified: part of the props type could not be read, so the reader cannot say; this does not mean the prop is invalid.',
+    ),
+  type: z.string().optional().describe('Declared type, as written in the declaration'),
+  required: z.boolean().optional().describe('False if the member is optional (?)'),
+  choices: z.array(choice).optional().describe('Literal values the type allows, after following non-generic aliases'),
+  exhaustive: z.boolean().optional().describe('True only for a closed set: no value outside choices (other than undefined) is allowed'),
+  default: z.string().optional().describe('The @default stated in the declaration\'s documentation, as written; absent when not documented'),
+  description: z.string().optional(),
+  declaredIn: z
+    .object({ type: z.string(), file: z.string().describe('Declaration file, as <package>/<path> when outside the public package') })
+    .optional(),
+  reason: z.string().optional().describe('Why the prop is unverified or not declared'),
+});
+
 /**
- * Registers the five read-only tools. Each one validates its input with zod, calls one lookup
+ * Registers the six read-only tools. Each one validates its input with zod, calls one lookup
  * function (in components/, tokens/ or guidance/), and returns the result through toolResult.
  */
 export function registerTools(server: McpServer, opts: ConfigSource): void {
@@ -53,6 +76,44 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ intent }) => toolResult(() => resolveComponent(intent, opts)),
+  );
+
+  server.registerTool(
+    'get_component_props',
+    {
+      title: 'Get component props',
+      description:
+        "Read which props an installed component accepts, from the package's TypeScript declarations (no code is run). " +
+        "Takes the same intent or component name as resolve_component (e.g. 'primary-action' or 'Button') and returns the " +
+        'same component, import and installed version, plus each prop\'s declared type, whether it is required, its literal ' +
+        'choices (exhaustive only for a closed set), its documented @default, and the declaration file it comes from, ' +
+        'following re-exports into the package that declares the component. Pass props to ask about specific props. ' +
+        'The reader does not evaluate generic helper types; when part of the props type is one, the result is partial and ' +
+        'props it cannot find are returned as unverified. Never describe an unverified prop as invalid: check it with the ' +
+        "project's TypeScript compiler.",
+      inputSchema: {
+        intent: z.string().min(1).describe("Design intent or component name, as for resolve_component, e.g. 'Button' or 'primary-action'"),
+        props: z
+          .array(z.string().min(1))
+          .optional()
+          .describe("Props to ask about, e.g. ['appearance', 'disabled', 'type']. Omit to list every prop the reader can read."),
+      },
+      outputSchema: {
+        ...componentShape,
+        declaration: z
+          .object({ file: z.string(), type: z.string() })
+          .describe("The component's own declaration, which may be in a package the public package re-exports from"),
+        propsType: z.object({
+          readFrom: z.array(z.object({ type: z.string(), file: z.string() })).describe('Types whose members were read'),
+          unresolved: z.array(z.string()).describe('Parts of the props type the reader does not evaluate; empty when fully read'),
+        }),
+        partial: z.boolean().describe('True if part of the props type could not be read'),
+        props: z.array(propShape),
+        note: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ intent, props }) => toolResult(() => getComponentProps(intent, props, opts)),
   );
 
   server.registerTool(

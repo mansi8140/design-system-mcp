@@ -76,6 +76,75 @@ export { _default as TextInput, type BreadcrumbsProps, _default$1 as Checkbox, _
 `,
 };
 
+/**
+ * A wrapper package that re-exports components from another package, the way
+ * @fluentui/react-components re-exports @fluentui/react-button: each name is
+ * imported from the subpackage, then exported on its own line, some renamed.
+ * Components are typed through an alias imported from a third package, and
+ * declaration bundlers' `React_2` namespace name is used.
+ */
+const WRAP_PACKAGES = {
+  '@wrap/ui': {
+    'package.json': JSON.stringify({
+      name: '@wrap/ui',
+      version: '1.0.0',
+      exports: { '.': { import: { types: './dist/index.d.ts', default: './lib/index.js' } } },
+    }),
+    'dist/index.d.ts': `
+import { Button } from '@wrap/button';
+import { ButtonProps } from '@wrap/button';
+import { Image as Image_2 } from '@wrap/button';
+import { Presence } from '@wrap/button';
+import { buttonClassNames } from '@wrap/button';
+import { useButton } from '@wrap/button';
+export { Button }
+export { ButtonProps }
+export { Image_2 as Image }
+export { Presence }
+export { buttonClassNames }
+export { useButton }
+export * from '@wrap/button/legacy';
+`,
+  },
+  '@wrap/button': {
+    'package.json': JSON.stringify({
+      name: '@wrap/button',
+      version: '9.9.9',
+      exports: {
+        '.': { types: './dist/index.d.ts', default: './lib/index.js' },
+        './legacy': { types: './dist/legacy.d.ts', default: './lib/legacy.js' },
+      },
+    }),
+    'dist/index.d.ts': `
+import type { ForwardRefComponent } from '@wrap/utils';
+import type * as React_2 from 'react';
+export declare type ButtonProps = { appearance?: 'primary' | 'secondary' };
+export declare const Button: ForwardRefComponent<ButtonProps>;
+export declare const Image: ForwardRefComponent<{ src?: string }>;
+/** Exported here but not by @wrap/ui: must not be listed. */
+export declare const Hidden: ForwardRefComponent<{}>;
+export declare class Presence extends React_2.Component<{ visible: boolean }> {}
+export declare const buttonClassNames: { root: string };
+export declare function useButton(props: ButtonProps): { root: unknown };
+`,
+    'dist/legacy.d.ts': `
+import type { ForwardRefComponent } from '@wrap/utils';
+export declare const LegacyButton: ForwardRefComponent<{}>;
+declare const _default: ForwardRefComponent<{}>;
+export default _default;
+/** A cycle back into the wrapper: must not hang or duplicate. */
+export * from '@wrap/ui';
+`,
+  },
+  '@wrap/utils': {
+    'package.json': JSON.stringify({ name: '@wrap/utils', version: '9.0.0', types: './dist/index.d.ts' }),
+    'dist/index.d.ts': `
+import type * as React_2 from 'react';
+export declare type ForwardRefComponent<Props> = React_2.NamedExoticComponent<Props & React_2.RefAttributes<unknown>>;
+`,
+  },
+};
+
 const STORYBOOK_V7 = {
   v: 5,
   entries: {
@@ -129,13 +198,14 @@ after(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-/** A company project with this config, and @acme/ui installed if asked. */
-async function connectWith(t, config, { installAcme = false } = {}) {
+/** A company project with this config, and @acme/ui (or the given packages) installed if asked. */
+async function connectWith(t, config, { installAcme = false, packages = {} } = {}) {
   const project = await mkdtemp(path.join(dir, 'company-'));
   await writeFile(path.join(project, 'design-system.json'), JSON.stringify(config));
-  if (installAcme) {
-    for (const [file, text] of Object.entries(ACME_UI)) {
-      const full = path.join(project, 'node_modules/@acme/ui', file);
+  const install = installAcme ? { '@acme/ui': ACME_UI, ...packages } : packages;
+  for (const [pkg, files] of Object.entries(install)) {
+    for (const [file, text] of Object.entries(files)) {
+      const full = path.join(project, 'node_modules', pkg, file);
       await mkdir(path.dirname(full), { recursive: true });
       await writeFile(full, text);
     }
@@ -173,6 +243,46 @@ test('bundled declarations: default imports, typeof, own aliases and wrappers ar
   );
   assert.equal(res.structuredContent.components[3].import, "import { TextInput } from '@acme/ui';");
   assert.equal(res.structuredContent.components[3].source, 'library @acme/ui');
+});
+
+test('re-exports from other installed packages are followed and keep the public import path', async (t) => {
+  // Only "library": no inline mapping can stand in for discovery.
+  const { client } = await connectWith(t, { library: '@wrap/ui' }, { packages: WRAP_PACKAGES });
+
+  const res = await call(client, 'list_components');
+  assert.equal(res.isError, undefined, res.content?.[0]?.text);
+  assert.deepEqual(
+    res.structuredContent.components.map((c) => [c.intent, c.component, c.package, c.version]),
+    [
+      ['button', 'Button', '@wrap/ui', '1.0.0'],
+      ['image', 'Image', '@wrap/ui', '1.0.0'],
+      ['legacy-button', 'LegacyButton', '@wrap/ui', '1.0.0'],
+      ['presence', 'Presence', '@wrap/ui', '1.0.0'],
+    ],
+    'types, hooks, class-name maps, the subpackage\'s own extra exports and `export *` defaults must not be listed',
+  );
+
+  const one = await call(client, 'resolve_component', { intent: 'Button' });
+  assert.equal(one.isError, undefined, one.content?.[0]?.text);
+  assert.equal(one.structuredContent.import, "import { Button } from '@wrap/ui';");
+  assert.equal(one.structuredContent.version, '1.0.0', 'the version of the public package, not the subpackage');
+
+  const missing = await call(client, 'resolve_component', { intent: 'Hidden' });
+  assert.equal(missing.isError, true);
+});
+
+test('an inline mapping still resolves alongside a re-exporting library', async (t) => {
+  const { client } = await connectWith(
+    t,
+    { library: '@wrap/ui', components: { 'primary-action': { package: '@wrap/ui', export: 'Button' } } },
+    { packages: WRAP_PACKAGES },
+  );
+  const mapped = await call(client, 'resolve_component', { intent: 'primary-action' });
+  assert.equal(mapped.isError, undefined, mapped.content?.[0]?.text);
+  assert.equal(mapped.structuredContent.import, "import { Button } from '@wrap/ui';");
+  assert.equal(mapped.structuredContent.version, '1.0.0');
+  const discovered = await call(client, 'resolve_component', { intent: 'button' });
+  assert.equal(discovered.structuredContent.source, 'library @wrap/ui');
 });
 
 test('a Storybook adds docs links to the installed package\'s components', async (t) => {

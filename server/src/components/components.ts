@@ -75,6 +75,17 @@ async function resolveEntry(intent: string, entry: CatalogEntry, projectRoot: st
 
 /** Resolves an intent, or a component name such as "ActionIcon" (looked up as "action-icon"). */
 export async function resolveComponent(query: string, opts: Opts): Promise<ResolvedComponent> {
+  return (await resolveComponentMapping(query, opts)).resolved;
+}
+
+/**
+ * What resolve_component does, also returning the mapping it resolved, so
+ * other tools (get_component_props) answer about exactly the same component.
+ */
+export async function resolveComponentMapping(
+  query: string,
+  opts: Opts,
+): Promise<{ resolved: ResolvedComponent; mapping: ComponentMapping }> {
   const { entries, warnings } = await loadCatalog(opts);
   const intent = entries.has(query) ? query : toIntent(query);
   const entry = entries.get(intent);
@@ -91,7 +102,7 @@ export async function resolveComponent(query: string, opts: Opts): Promise<Resol
         `so its installed version is unknown. Run npm install ${resolved.package} there.`,
     );
   }
-  return resolved;
+  return { resolved, mapping: entry.mapping };
 }
 
 /**

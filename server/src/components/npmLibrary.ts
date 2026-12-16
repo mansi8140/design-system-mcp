@@ -6,8 +6,10 @@ import { getInstalledVersion } from './packages.js';
  * Discovers the React components an installed npm package exports, by reading
  * its TypeScript declaration files (.d.ts). The package's code is never run:
  * the walker follows `export *` / `export { X } from` chains from the package's
- * types entry point and keeps the PascalCase value exports whose declared type
- * is a React component.
+ * types entry point, into other installed packages when the library re-exports
+ * from them (as @fluentui/react-components does), and keeps the PascalCase
+ * value exports whose declared type is a React component. Components are named
+ * as the library exports them, so imports stay on the library's public path.
  */
 
 export interface DiscoveredComponent {
@@ -47,7 +49,7 @@ const PASSTHROUGH_TYPES = new Set(['Omit', 'Pick', 'Readonly', 'Partial', 'Requi
 const PASCAL_CASE = /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/;
 
 /** Removes comments, keeping string and template literals intact. */
-function stripComments(src: string): string {
+export function stripComments(src: string): string {
   let out = '';
   let i = 0;
   while (i < src.length) {
@@ -83,27 +85,199 @@ function statementAt(src: string, from: number): string {
   return src.slice(from);
 }
 
-/** Parses `a, b as C, type D` into [local, exported] pairs, skipping type-only names. */
-function parseNameList(list: string): Array<[string, string]> {
+/**
+ * Parses `a, b as C, type D` into [local, exported] pairs. Type-only names are
+ * skipped unless `withTypes` is set (they can name a type alias, never a value).
+ */
+function parseNameList(list: string, withTypes = false): Array<[string, string]> {
   const pairs: Array<[string, string]> = [];
   for (const raw of list.split(',')) {
-    const part = raw.trim();
-    if (!part || part.startsWith('type ')) continue;
+    let part = raw.trim();
+    if (part.startsWith('type ')) {
+      if (!withTypes) continue;
+      part = part.slice(5).trim();
+    }
+    if (!part) continue;
     const m = /^([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(part);
     if (m) pairs.push([m[1], m[2] ?? m[1]]);
   }
   return pairs;
 }
 
+interface Scope {
+  local: Map<string, ExportInfo>;
+  /** Value imports: local name → where it comes from. */
+  imported: Map<string, { spec: string; name: string }>;
+  /** Value and type-only imports, for finding the package a type alias is declared in. */
+  importedTypes: Map<string, { spec: string; name: string }>;
+}
+
+export interface TypeAlias {
+  /** The alias's own name where it is declared (an import may rename it). */
+  name: string;
+  /** The aliased type, e.g. `NamedExoticComponent<Props & ...>`. */
+  type: string;
+  /** Declaration file the alias is in: the scope its own names are looked up in. */
+  abs: string;
+}
+
+/** Splits `@scope/name/sub/path` into the package name and a subpath (`.` for the root). */
+function splitSpecifier(spec: string): { name: string; subpath: string } | null {
+  const parts = spec.split('/');
+  const n = spec.startsWith('@') ? 2 : 1;
+  if (parts.length < n || parts.slice(0, n).some((p) => !p)) return null;
+  const rest = parts.slice(n).join('/');
+  return { name: parts.slice(0, n).join('/'), subpath: rest ? `./${rest}` : '.' };
+}
+
+/** `@scope/name` → `@types/scope__name`, `name` → `@types/name`. */
+function typesPackageFor(name: string): string {
+  return `@types/${name.startsWith('@') ? name.slice(1).replace('/', '__') : name}`;
+}
+
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await readFile(file, { flag: 'r' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads declaration files the way TypeScript resolves them, without running any
+ * code. Re-exports are followed within the package and into the packages it
+ * depends on (`export { X } from 'other'`, `import { X } from 'other'; export { X }`,
+ * `export * from 'other'`), resolved from the importing file's own location as
+ * Node would. Every name a module exposes comes from its own export statements,
+ * so a dependency's other exports never leak into the package's list.
+ */
 class DtsWalker {
   private modules = new Map<string, Promise<Map<string, ExportInfo>>>();
-  private scopes = new Map<string, { local: Map<string, ExportInfo>; imported: Map<string, { spec: string; name: string }> }>();
+  private scopes = new Map<string, Scope>();
+  private roots = new Map<string, Promise<{ root: string; name: string } | null>>();
+  private aliasCache = new Map<string, Promise<Map<string, TypeAlias>>>();
+  private fileAliasCache = new Map<string, Promise<Map<string, TypeAlias>>>();
 
   constructor(private readonly packageRoot: string) {}
 
-  /** Maps a relative specifier to the declaration file TypeScript would use. */
+  /** Where a declaration file is shown from: relative to the library, or `<package>/<path>` for a dependency's file. */
+  async displayPath(file: string): Promise<string> {
+    const rel = path.relative(this.packageRoot, file);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) return rel.split(path.sep).join('/');
+    const pkg = await this.packageOf(file);
+    if (!pkg) return file;
+    return `${pkg.name}/${path.relative(pkg.root, file).split(path.sep).join('/')}`;
+  }
+
+  /** The installed package a file belongs to: the nearest folder up with a named package.json. */
+  private packageOf(file: string): Promise<{ root: string; name: string } | null> {
+    const dir = path.dirname(file);
+    let pending = this.roots.get(dir);
+    if (!pending) {
+      pending = (async () => {
+        for (let d = dir; ; d = path.dirname(d)) {
+          try {
+            const manifest = JSON.parse(await readFile(path.join(d, 'package.json'), 'utf8')) as { name?: unknown };
+            if (typeof manifest.name === 'string') return { root: d, name: manifest.name };
+          } catch {
+            // No package.json here, or a nested one without a name (e.g. dist/package.json with only "type").
+          }
+          if (path.basename(d) === 'node_modules' || path.dirname(d) === d) return null;
+        }
+      })();
+      this.roots.set(dir, pending);
+    }
+    return pending;
+  }
+
+  /** Every type alias of the package that `file` belongs to. */
+  private aliasesFor(file: string): Promise<Map<string, TypeAlias>> {
+    return this.packageOf(file).then((pkg) => {
+      const root = pkg?.root ?? this.packageRoot;
+      let pending = this.aliasCache.get(root);
+      if (!pending) {
+        pending = collectTypeAliases(root);
+        this.aliasCache.set(root, pending);
+      }
+      return pending;
+    });
+  }
+
+  /**
+   * The type alias `name` means in `file`: one declared in the file's own
+   * package, else the one it imports from another package (e.g. Fluent's
+   * `import type { ForwardRefComponent } from '@fluentui/react-utilities'`).
+   */
+  async typeAlias(file: string, name: string): Promise<TypeAlias | undefined> {
+    // As TypeScript scopes names: the file's own declaration, then what it imports, then (for
+    // aliases only reachable through type-only exports) any declaration in the same package.
+    const local = (await this.fileAliases(file)).get(name);
+    if (local) return local;
+    if (!this.scopes.has(file)) await this.exportsOf(file);
+    const from = this.scopes.get(file)?.importedTypes.get(name);
+    if (from) {
+      const resolved = await this.resolve(file, from.spec);
+      const found = resolved
+        ? ((await this.fileAliases(resolved)).get(from.name) ?? (await this.aliasesFor(resolved)).get(from.name))
+        : undefined;
+      if (found) return found;
+    }
+    return (await this.aliasesFor(file)).get(name);
+  }
+
+  /** The type aliases and interfaces declared in one file. */
+  private fileAliases(file: string): Promise<Map<string, TypeAlias>> {
+    let pending = this.fileAliasCache.get(file);
+    if (!pending) {
+      pending = readFile(file, 'utf8').then(
+        (src) => aliasesInSource(stripComments(src), file, new Map()),
+        () => new Map<string, TypeAlias>(),
+      );
+      this.fileAliasCache.set(file, pending);
+    }
+    return pending;
+  }
+
+  /** Maps a bare specifier to the declaration file of the installed package it names, as Node finds it from `fromFile`. */
+  private async resolveBare(fromFile: string, spec: string): Promise<string | null> {
+    const parsed = splitSpecifier(spec);
+    if (!parsed || parsed.name.startsWith('node:')) return null;
+    for (const name of [parsed.name, typesPackageFor(parsed.name)]) {
+      for (let dir = path.dirname(fromFile); ; dir = path.dirname(dir)) {
+        const root = path.join(dir, 'node_modules', name);
+        let manifest: Record<string, unknown> | null = null;
+        try {
+          manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as Record<string, unknown>;
+        } catch {
+          // Not installed at this level.
+        }
+        if (manifest) {
+          const entry = typesEntry(manifest, parsed.subpath);
+          if (entry) {
+            const file = path.resolve(root, entry);
+            if (await fileExists(file)) return file;
+          }
+          // A subpath without an "exports" entry: resolve it as a path inside the package.
+          if (parsed.subpath !== '.') {
+            const file = await this.resolveRelative(path.join(root, 'index.d.ts'), parsed.subpath);
+            if (file) return file;
+          }
+          break; // The package Node finds ships no declarations; try its @types package.
+        }
+        if (path.dirname(dir) === dir) break;
+      }
+    }
+    return null;
+  }
+
+  /** Maps a specifier to the declaration file TypeScript would use: relative, or in an installed package. */
   private async resolve(fromFile: string, spec: string): Promise<string | null> {
-    if (!spec.startsWith('.')) return null; // Re-exports from other packages are not this library's components.
+    if (!spec.startsWith('.')) return this.resolveBare(fromFile, spec);
+    return this.resolveRelative(fromFile, spec);
+  }
+
+  private async resolveRelative(fromFile: string, spec: string): Promise<string | null> {
     const base = path.resolve(path.dirname(fromFile), spec);
     const stem = base.replace(/\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/, '');
     const ext = /\.mjs$/.test(base) ? ['.d.mts', '.d.ts'] : /\.cjs$/.test(base) ? ['.d.cts', '.d.ts'] : ['.d.ts', '.d.mts', '.d.cts'];
@@ -163,6 +337,11 @@ class DtsWalker {
       if (m[1]) imported.set(m[1], { spec: m[3], name: 'default' });
       if (m[2]) for (const [name, alias] of parseNameList(m[2])) imported.set(alias, { spec: m[3], name });
     }
+    // Type aliases can also arrive through `import type { A } from 'm'` or `import { type A } from 'm'`.
+    const importedTypes = new Map(imported);
+    for (const m of src.matchAll(/^import\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/gm)) {
+      for (const [name, alias] of parseNameList(m[2], true)) importedTypes.set(alias, { spec: m[3], name });
+    }
     // export default function X / export default class X
     for (const m of src.matchAll(/^export\s+default\s+(?:declare\s+)?(function|class|abstract\s+class)\s+([\w$]+)/gm)) {
       const kind: Kind = m[1] === 'function' ? 'function' : 'class';
@@ -179,7 +358,7 @@ class DtsWalker {
       else localExports.push(...pairs);
     }
 
-    this.scopes.set(file, { local, imported });
+    this.scopes.set(file, { local, imported, importedTypes });
     const target = async (spec: string) => {
       const resolved = await this.resolve(file, spec);
       return resolved ? this.exportsOf(resolved, seen) : new Map<string, ExportInfo>();
@@ -202,14 +381,16 @@ class DtsWalker {
       }
     }
     // `export *` never overrides an explicit export of the same name.
+    // `export *` never re-exports a module's default export.
     for (const spec of star) {
-      for (const [name, info] of await target(spec)) if (!out.has(name)) out.set(name, info);
+      for (const [name, info] of await target(spec)) if (name !== 'default' && !out.has(name)) out.set(name, info);
     }
     return out;
   }
 
   /** What `name` refers to in a parsed declaration file: a local declaration or an import. */
   async lookup(file: string, name: string): Promise<ExportInfo | undefined> {
+    if (!this.scopes.has(file)) await this.exportsOf(file);
     const scope = this.scopes.get(file);
     if (!scope) return undefined;
     const local = scope.local.get(name);
@@ -222,7 +403,6 @@ class DtsWalker {
 }
 
 interface ClassifyContext {
-  aliases: Map<string, string>;
   walker: DtsWalker;
   /** File whose scope names are looked up in. */
   abs: string;
@@ -231,7 +411,7 @@ interface ClassifyContext {
 }
 
 /** Splits a type at top-level `&` and `|`, ignoring those inside brackets and generics. */
-function splitTopLevel(type: string): string[] {
+export function splitTopLevel(type: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let last = 0;
@@ -249,7 +429,7 @@ function splitTopLevel(type: string): string[] {
 }
 
 /** The first type argument of `Name<Arg, ...>`. */
-function firstTypeArg(part: string): string | null {
+export function firstTypeArg(part: string): string | null {
   const open = part.indexOf('<');
   if (open === -1) return null;
   let depth = 0;
@@ -265,9 +445,9 @@ function firstTypeArg(part: string): string | null {
 /**
  * True if a type expression describes a React component: a function type that
  * returns an element, an object type with such a call signature, one of React's
- * component types, `typeof` a component, or one of the package's own type
- * aliases for any of these (including generic wrappers such as
- * `WithSlotMarker<typeof Checkbox>`).
+ * component types, `typeof` a component, or a type alias for any of these:
+ * the package's own (including generic wrappers such as
+ * `WithSlotMarker<typeof Checkbox>`) or one imported from another package.
  */
 async function isComponentType(type: string, ctx: ClassifyContext): Promise<boolean> {
   for (const raw of splitTopLevel(type)) {
@@ -309,9 +489,11 @@ async function isComponentType(type: string, ctx: ClassifyContext): Promise<bool
       if (arg !== null && (await isComponentType(arg, ctx))) return true;
       continue;
     }
-    const alias = ctx.aliases.get(name);
-    if (alias === undefined || ctx.seen.has(name)) continue;
-    if (await isComponentType(alias, { ...ctx, seen: new Set(ctx.seen).add(name) })) return true;
+    const alias = await ctx.walker.typeAlias(ctx.abs, name);
+    const key = alias ? `${alias.abs}#type ${name}` : '';
+    if (alias === undefined || ctx.seen.has(key)) continue;
+    // The alias's own names are looked up where it is declared, which may be another package.
+    if (await isComponentType(alias.type, { ...ctx, abs: alias.abs, seen: new Set(ctx.seen).add(key) })) return true;
     // A generic wrapper of the library's own, e.g. WithSlotMarker<T> = T & SlotMarker: check what it wraps.
     if (arg !== null && (await isComponentType(arg, ctx))) return true;
   }
@@ -339,7 +521,8 @@ function returnType(decl: string): string {
 /** True if a declaration is a React component, by its kind and declared type. */
 async function isComponentInfo(info: ExportInfo, ctx: ClassifyContext): Promise<boolean> {
   if (info.kind === 'enum') return false;
-  if (info.kind === 'class') return /\bextends\s+(?:React\.)?(?:Pure)?Component\b/.test(info.decl);
+  // Any namespace name: declaration bundlers rename `React` (e.g. `import type * as React_2 from 'react'`).
+  if (info.kind === 'class') return /\bextends\s+(?:[\w$]+\.)?(?:Pure)?Component\b/.test(info.decl);
   if (info.kind === 'function') return RENDERS.test(returnType(info.decl));
   const type = declaredType(info.decl);
   return type !== null && isComponentType(type, { ...ctx, abs: info.abs });
@@ -356,8 +539,22 @@ async function isComponent(name: string, info: ExportInfo, ctx: ClassifyContext)
  * such as Mantine's MantineComponent<...>, which may be defined in a file that is
  * only reachable through type-only exports.
  */
-async function collectTypeAliases(packageRoot: string): Promise<Map<string, string>> {
-  const aliases = new Map<string, string>();
+/** Adds the type aliases and interfaces declared in one file's source (comments removed); the first of a name wins. */
+function aliasesInSource(src: string, file: string, aliases: Map<string, TypeAlias>): Map<string, TypeAlias> {
+  for (const m of src.matchAll(/^(?:export\s+)?(?:declare\s+)?type\s+([\w$]+)\s*(?:<[^=]*?>)?\s*=/gm)) {
+    if (!aliases.has(m[1])) aliases.set(m[1], { name: m[1], type: statementAt(src, m.index! + m[0].length).trim(), abs: file });
+  }
+  for (const m of src.matchAll(/^(?:export\s+)?(?:declare\s+)?interface\s+([\w$]+)[^{]*?(?:\bextends\s+([^{]+))?\{/gm)) {
+    if (aliases.has(m[1])) continue;
+    const body = statementAt(src, m.index! + m[0].length - 1);
+    const heads = m[2] ? m[2].split(/,(?![^<]*>)/).map((x) => x.trim()) : [];
+    aliases.set(m[1], { name: m[1], type: [...heads, `{${body.slice(1)}}`].join(' & '), abs: file });
+  }
+  return aliases;
+}
+
+async function collectTypeAliases(packageRoot: string): Promise<Map<string, TypeAlias>> {
+  const aliases = new Map<string, TypeAlias>();
   const walk = async (dir: string): Promise<void> => {
     let entries;
     try {
@@ -370,16 +567,7 @@ async function collectTypeAliases(packageRoot: string): Promise<Map<string, stri
       if (e.isDirectory()) {
         if (e.name !== 'node_modules' && !e.name.startsWith('.')) await walk(full);
       } else if (/\.d\.[mc]?ts$/.test(e.name)) {
-        const src = stripComments(await readFile(full, 'utf8'));
-        for (const m of src.matchAll(/^(?:export\s+)?(?:declare\s+)?type\s+([\w$]+)\s*(?:<[^=]*?>)?\s*=/gm)) {
-          if (!aliases.has(m[1])) aliases.set(m[1], statementAt(src, m.index! + m[0].length).trim());
-        }
-        for (const m of src.matchAll(/^(?:export\s+)?(?:declare\s+)?interface\s+([\w$]+)[^{]*?(?:\bextends\s+([^{]+))?\{/gm)) {
-          if (aliases.has(m[1])) continue;
-          const body = statementAt(src, m.index! + m[0].length - 1);
-          const heads = m[2] ? m[2].split(/,(?![^<]*>)/).map((x) => x.trim()) : [];
-          aliases.set(m[1], [...heads, `{${body.slice(1)}}`].join(' & '));
-        }
+        aliasesInSource(stripComments(await readFile(full, 'utf8')), full, aliases);
       }
     }
   };
@@ -387,8 +575,12 @@ async function collectTypeAliases(packageRoot: string): Promise<Map<string, stri
   return aliases;
 }
 
-/** Finds the types entry in package.json, preferring "exports" conditions like TypeScript does. */
-function typesEntry(manifest: Record<string, unknown>): string | null {
+/**
+ * Finds the types entry in package.json for the package root (`.`) or a
+ * subpath such as `./unstable`, preferring "exports" conditions like TypeScript
+ * does. A subpath the "exports" map doesn't list gives null.
+ */
+function typesEntry(manifest: Record<string, unknown>, subpath = '.'): string | null {
   const fromCondition = (node: unknown): string | null => {
     if (typeof node === 'string') return /\.d\.[mc]?ts$/.test(node) ? node : null;
     if (!node || typeof node !== 'object' || Array.isArray(node)) return null;
@@ -400,7 +592,9 @@ function typesEntry(manifest: Record<string, unknown>): string | null {
     return null;
   };
   const exp = manifest.exports;
-  const root = exp && typeof exp === 'object' && !Array.isArray(exp) && '.' in (exp as object) ? (exp as Record<string, unknown>)['.'] : exp;
+  const map = exp && typeof exp === 'object' && !Array.isArray(exp) && Object.keys(exp).some((k) => k.startsWith('.'));
+  if (subpath !== '.') return map ? fromCondition((exp as Record<string, unknown>)[subpath]) : null;
+  const root = map ? (exp as Record<string, unknown>)['.'] : exp;
   const conditioned = typeof root === 'object' ? fromCondition(root) : null;
   if (conditioned) return conditioned;
   for (const key of ['types', 'typings']) if (typeof manifest[key] === 'string') return manifest[key] as string;
@@ -430,18 +624,21 @@ export async function discoverNpmLibrary(projectRoot: string, pkg: string): Prom
       const manifest = JSON.parse(await readFile(installed.packageJsonPath, 'utf8')) as Record<string, unknown>;
       const entry = path.resolve(packageRoot, typesEntry(manifest)!);
       const walker = new DtsWalker(packageRoot);
-      const [exports, aliases] = await Promise.all([walker.exportsOf(entry), collectTypeAliases(packageRoot)]);
+      const exports = await walker.exportsOf(entry);
       if (exports.size === 0) {
+        const where = path.relative(packageRoot, entry);
         throw new LibraryError(
-          `library ${pkg}@${installed.version} has no TypeScript declarations to read (looked for ${path.relative(packageRoot, entry)}). ` +
+          ((await fileExists(entry))
+            ? `library ${pkg}@${installed.version} exports no values that could be read from ${where}, including through the packages it re-exports from. `
+            : `library ${pkg}@${installed.version} has no TypeScript declarations to read (looked for ${where}). `) +
             'Map its components in "components" or a catalog instead.',
         );
       }
       const components: DiscoveredComponent[] = [];
       // Sequential: lookups may parse more files, and the walker's cache is not built for concurrent parses.
       for (const [name, info] of exports) {
-        if (await isComponent(name, info, { aliases, walker, abs: info.abs, seen: new Set() })) {
-          components.push({ name, file: info.file });
+        if (await isComponent(name, info, { walker, abs: info.abs, seen: new Set() })) {
+          components.push({ name, file: await walker.displayPath(info.abs) });
         }
       }
       return components.sort((a, b) => a.name.localeCompare(b.name));
@@ -450,4 +647,53 @@ export async function discoverNpmLibrary(projectRoot: string, pkg: string): Prom
     pending.catch(() => cache.delete(key));
   }
   return { package: pkg, version: installed.version, components: await pending };
+}
+
+/** One export of a package, as declared: where it is and what its declaration says. */
+export interface ExportedDeclaration {
+  kind: 'const' | 'function' | 'class' | 'enum';
+  /** Declaration text without comments, e.g. `export declare const Button: ForwardRefComponent<ButtonProps>`. */
+  decl: string;
+  /** Absolute path of the declaration file, which may be in a package the library re-exports from. */
+  abs: string;
+}
+
+/** Read-only access to an installed package's declarations, for questions about one export. */
+export interface PackageDeclarations {
+  version: string;
+  /** The export named `name` (or 'default'), followed through re-exports into other packages. */
+  exportOf(name: string): Promise<ExportedDeclaration | undefined>;
+  /** What a value name used in `file` (e.g. in `typeof X`) refers to. */
+  lookup(file: string, name: string): Promise<ExportedDeclaration | undefined>;
+  /** The type alias or interface a type name used in `file` refers to, in its own package or one it imports from. */
+  typeAlias(file: string, name: string): Promise<TypeAlias | undefined>;
+  /** A declaration file shown relative to the package, or as `<package>/<path>` for a dependency's file. */
+  displayPath(file: string): Promise<string>;
+}
+
+/**
+ * Opens an installed package's declarations with the same reader component
+ * discovery uses. Nothing is executed; files are read as text when needed.
+ */
+export async function openDeclarations(projectRoot: string, pkg: string): Promise<PackageDeclarations> {
+  const installed = await getInstalledVersion(projectRoot, pkg);
+  if (!installed) {
+    throw new LibraryError(`${pkg} is not installed in ${projectRoot}, so its declarations cannot be read. Run npm install ${pkg} there.`);
+  }
+  const packageRoot = path.dirname(installed.packageJsonPath);
+  const manifest = JSON.parse(await readFile(installed.packageJsonPath, 'utf8')) as Record<string, unknown>;
+  const entry = path.resolve(packageRoot, typesEntry(manifest)!);
+  if (!(await fileExists(entry))) {
+    throw new LibraryError(`${pkg}@${installed.version} has no TypeScript declarations to read (looked for ${path.relative(packageRoot, entry)}).`);
+  }
+  const walker = new DtsWalker(packageRoot);
+  const pick = (info: ExportInfo | undefined): ExportedDeclaration | undefined =>
+    info && { kind: info.kind, decl: info.decl, abs: info.abs };
+  return {
+    version: installed.version,
+    exportOf: async (name) => pick((await walker.exportsOf(entry)).get(name)),
+    lookup: async (file, name) => pick(await walker.lookup(file, name)),
+    typeAlias: (file, name) => walker.typeAlias(file, name),
+    displayPath: (file) => walker.displayPath(file),
+  };
 }

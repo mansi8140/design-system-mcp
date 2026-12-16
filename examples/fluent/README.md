@@ -1,9 +1,15 @@
 # Fluent example
 
 Ask usage questions about a Fluent 2 component and get the guidance for your own
-platform, with its source. [`design-system.json`](design-system.json) lists two
-public Microsoft pages: the button guidance for web and for iOS. There is no app
-to install; the server reads the pages when you ask.
+platform, with its source, then the exact component to import from the installed
+Fluent UI React package. [`design-system.json`](design-system.json) sets up both:
+
+- **Guidance:** two public Microsoft pages, the button guidance for web and for
+  iOS. The server reads them when you ask.
+- **Components:** `"library": "@fluentui/react-components"` lists every component
+  that package exports, read from its installed type declarations. A
+  `primary-action` entry under `"components"` shows how a team names an intent
+  of its own.
 
 ## Start it
 
@@ -11,6 +17,18 @@ From the repository root, build the server once (Node.js 20 or later):
 
 ```sh
 (cd server && npm ci && npm run build)
+```
+
+| You want | Install in `examples/fluent` | Why |
+|---|---|---|
+| Guidance only | nothing | The server reads the pages over HTTPS. Without the package, `list_components` reports that `@fluentui/react-components` is not installed; guidance still works. |
+| Component lookup | `npm ci` | Installs `@fluentui/react-components` 9.75.3, the packages it re-exports from (`@fluentui/react-button` and others), and its React peer dependencies. The server only reads their `.d.ts` files; it never runs them. |
+| Type-checking JSX | `npm ci` (same) | `typescript` and `@types/react` are dev dependencies, used by `tsc` only. The server doesn't need them. |
+
+For component lookup:
+
+```sh
+(cd examples/fluent && npm ci)
 ```
 
 Then start Claude Code with the server pointed at this example:
@@ -39,6 +57,41 @@ Claude calls `get_design_guidance` with a component, a platform and a query:
 Each excerpt comes back with its heading and the page's URL, so you can check the
 answer. Asking for a platform that isn't listed, such as `android`, returns an
 error naming the platforms that are; it never falls back to another platform.
+
+## Look up the component
+
+This needs `npm ci` in this folder (see [Start it](#start-it)).
+
+> Use the fluent server. I need a Save button that submits an edit form. What
+> does the guidance recommend, and which component do I import?
+
+Claude reads the *Apply versus Save* and *Layout* sections with
+`get_design_guidance`, then calls `resolve_component`:
+
+```json
+{ "intent": "primary-action" }
+```
+
+```json
+{
+  "intent": "primary-action",
+  "component": "Button",
+  "import": "import { Button } from '@fluentui/react-components';",
+  "source": "design-system.json",
+  "installed": true,
+  "version": "9.75.3"
+}
+```
+
+`resolve_component` with `"Button"` or `"button"` returns the same import, found
+by discovery (`"source": "library @fluentui/react-components"`), so the mapping
+isn't required. Add one when your team wants its own names for intents.
+
+`@fluentui/react-components` declares none of its components itself: it imports
+each one from a subpackage and exports it again (`export { Button }`,
+`export { Image_2 as Image }`). The server follows those re-exports into the
+installed subpackages and lists only the names the public package exports, under
+its import path and version, never the subpackage's.
 
 ## Share one list between projects
 

@@ -1,6 +1,14 @@
 {
   "$schema": "../../server/design-system.schema.json",
   "name": "Microsoft Fluent 2",
+  "library": "@fluentui/react-components",
+  "components": {
+    "primary-action": {
+      "package": "@fluentui/react-components",
+      "export": "Button",
+      "description": "The one most important action in a layout, e.g. Save on an edit form. Use appearance=\"primary\"."
+    }
+  },
   "guidance": [
     {
       "component": "button",
