@@ -18,6 +18,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { redactUrl } from '../dist/shared/fetchUrl.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+/** The server under test: the build by default, or a packed copy (DS_MCP_SERVER=<package>/dist/index.js). */
+const SERVER = process.env.DS_MCP_SERVER ?? path.resolve(here, '../dist/index.js');
 
 /** Synthetic values that must never appear in any tool output. */
 const FAKE_TOKEN = 'synthetic-query-token-0000';
@@ -26,6 +28,11 @@ const FAKE_PASS = 'synthetic-password-2222';
 const FAKES = [FAKE_TOKEN, FAKE_SIG, FAKE_PASS];
 
 const TOKENS = JSON.stringify({ color: { $type: 'color', brand: { $value: '#3a7d44' } } });
+/** A fictional guidance page for a successful lookup. */
+const GUIDE = `<!doctype html><html><body><main><h1>Signal button</h1>
+<h2>Placement</h2><p>Put Confirm on the trailing side and Discard on the leading side of the toolbar.</p>
+<h2>Wording</h2><p>Start every label with a verb that names the result.</p></main></body></html>`;
+const CATALOG = JSON.stringify({ components: { 'primary-action': { package: '@acme/ui', export: 'Button' } } });
 
 let dir;
 let server;
@@ -60,6 +67,10 @@ before(async () => {
     switch (pathname) {
       case '/tokens.json':
         return res.writeHead(200, { 'content-type': 'application/json' }).end(TOKENS);
+      case '/guide':
+        return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(GUIDE);
+      case '/catalog.json':
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(CATALOG);
       case '/hop1':
         return redirect('/hop2');
       case '/hop2':
@@ -96,14 +107,14 @@ after(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-async function connectWith(t, config) {
+async function connectWith(t, config, flags = []) {
   const project = await mkdtemp(path.join(dir, 'company-'));
-  await writeFile(path.join(project, 'design-system.json'), JSON.stringify(config));
+  if (config) await writeFile(path.join(project, 'design-system.json'), JSON.stringify(config));
   const client = new Client({ name: 'test', version: '0.0.0' });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [path.resolve(here, '../dist/index.js'), '--project', project],
+      args: [SERVER, '--project', project, ...flags],
       env: { NODE_EXTRA_CA_CERTS: path.join(dir, 'cert.pem') },
       stderr: 'ignore',
     }),
@@ -217,5 +228,67 @@ test('a token URL with a query works, and its source does not repeat the query v
   assert.equal(res.structuredContent.value, '#3a7d44');
   assert.equal(res.structuredContent.source, `${base}/tokens.json?token=REDACTED`);
   assert.deepEqual(requests, [`/tokens.json?token=${FAKE_TOKEN}`], 'the real URL is still requested');
+  assertNoFakes(JSON.stringify(res));
+});
+
+const askGuidance = (client) =>
+  client.callTool({ name: 'get_design_guidance', arguments: { component: 'button', platform: 'web', query: 'where does Confirm go' } });
+
+test('a successful guidance lookup fetches the URL as configured but cites it without the query secret', async (t) => {
+  const url = `${base}/guide?access_token=${FAKE_TOKEN}&lang=en`;
+  const client = await connectWith(t, { guidance: [{ component: 'button', platform: 'web', url }] });
+  const res = await askGuidance(client);
+  assert.equal(res.isError, undefined, res.content?.[0]?.text);
+
+  // The server sent the original query to the page's host.
+  assert.deepEqual(requests, [`/guide?access_token=${FAKE_TOKEN}&lang=en`]);
+
+  // The client gets a citation that still names the page and the query's keys.
+  const cited = `${base}/guide?access_token=REDACTED&lang=REDACTED`;
+  assert.deepEqual(res.structuredContent.sources, [{ url: cited }]);
+  assert.ok(res.structuredContent.count >= 1);
+  assert.equal(res.structuredContent.sections[0].heading, 'Placement');
+  assert.match(res.structuredContent.sections[0].excerpt, /Confirm on the trailing side/);
+  for (const section of res.structuredContent.sections) assert.equal(section.source, cited);
+
+  // Neither the text content nor the structured content carries the secret.
+  assert.ok(res.content[0].text.includes(cited));
+  assertNoFakes(res.content[0].text);
+  assertNoFakes(JSON.stringify(res));
+});
+
+test('an ordinary public guidance URL is cited exactly as configured', async (t) => {
+  const url = `${base}/guide`;
+  const client = await connectWith(t, { guidance: [{ component: 'button', platform: 'web', url }] });
+  const res = await askGuidance(client);
+  assert.equal(res.isError, undefined, res.content?.[0]?.text);
+  assert.deepEqual(requests, ['/guide']);
+  assert.deepEqual(res.structuredContent.sources, [{ url }]);
+  for (const section of res.structuredContent.sections) assert.equal(section.source, url);
+});
+
+test('the review prompt names flag URLs without their query secrets', async (t) => {
+  const client = await connectWith(t, null, [
+    '--tokens-url', `${base}/tokens.json?token=${FAKE_TOKEN}`,
+    '--guidance-url', `${base}/guidance.json?sig=${FAKE_SIG}`,
+  ]);
+  const prompt = await client.getPrompt({
+    name: 'review_figma_frame',
+    arguments: { figma_url: 'https://www.figma.com/design/abc/Example?node-id=1-2' },
+  });
+  const text = JSON.stringify(prompt);
+  assert.match(text, /--tokens-url https:\/\/localhost:\d+\/tokens\.json\?token=REDACTED/);
+  assert.match(text, /--guidance-url https:\/\/localhost:\d+\/guidance\.json\?sig=REDACTED/);
+  assertNoFakes(text);
+});
+
+test('a catalog URL is fetched as configured and cited without its query secret', async (t) => {
+  const client = await connectWith(t, { catalog: { url: `${base}/catalog.json?token=${FAKE_TOKEN}` } });
+  // list_components still lists a mapping whose package is not installed.
+  const res = await client.callTool({ name: 'list_components', arguments: {} });
+  assert.equal(res.isError, undefined, res.content?.[0]?.text);
+  const entry = res.structuredContent.components.find((c) => c.intent === 'primary-action');
+  assert.equal(entry.source, `${base}/catalog.json?token=REDACTED`);
+  assert.deepEqual(requests, [`/catalog.json?token=${FAKE_TOKEN}`]);
   assertNoFakes(JSON.stringify(res));
 });

@@ -280,7 +280,7 @@ test('several pages for one platform are combined; one that fails is reported', 
   assert.match(res.structuredContent.message, /Incomplete: .*\/missing: HTTP 404/);
 });
 
-test('reports a redirect, but not a #fragment in the configured URL', async (t) => {
+test('reports a redirect, but not a #fragment in the configured URL; citations leave the fragment out', async (t) => {
   const client = await connectWith(t, {
     guidance: [
       { component: 'ticket', platform: 'old', url: `${base}/old` },
@@ -290,7 +290,7 @@ test('reports a redirect, but not a #fragment in the configured URL', async (t) 
   const old = await ask(client, { component: 'ticket', platform: 'old' });
   assert.deepEqual(old.structuredContent.sources, [{ url: `${base}/old`, redirectedTo: `${base}/handheld/ticket` }]);
   const kiosk = await ask(client, { component: 'ticket', platform: 'kiosk' });
-  assert.deepEqual(kiosk.structuredContent.sources, [{ url: `${base}/kiosk/ticket#placement` }]);
+  assert.deepEqual(kiosk.structuredContent.sources, [{ url: `${base}/kiosk/ticket` }]);
 });
 
 test('explains a missing or invalid guidance setting', async (t) => {

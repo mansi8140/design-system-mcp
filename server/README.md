@@ -14,6 +14,9 @@ Requires Node.js 20 or later.
 
 ## Use it in Claude Code
 
+**Available after publication:** the `npx` command below works once
+`@mansi8140/design-system-mcp` is published to npm. It has not been published yet.
+
 Add this to the `.mcp.json` at the root of your project, replace the two
 placeholders, and start `claude` from that folder:
 
@@ -74,7 +77,7 @@ UI package:
 ```
 
 and use the `.mcp.json` entry above without the two flags (`"args": ["-y",
-"@mansi8140/design-system-mcp@0.1.0"]`). Ask Claude to look up the design token
+"@mansi8140/design-system-mcp@0.1.0"]`, available after publication). Ask Claude to look up the design token
 `colors.primary`; `get_design_token` returns:
 
 ```json
@@ -130,6 +133,7 @@ setting.
 | `list_design_tokens` | Token names and types, optionally under a prefix such as `colors`. |
 | `list_components` | Every component the project can use, with intent, import, installed version and source. Optional `query` filter. |
 | `resolve_component` | One component by design intent (`primary-action`) or name (`ActionIcon`). |
+| `get_component_props` | The props an installed component accepts, read from its TypeScript declarations: type, whether required, literal choices, documented default and declaring file. Optional `props` list. Props it cannot read are reported as unverified, not invalid. |
 | `get_design_guidance` | Excerpts from the documentation pages configured for one component on one platform, with headings and source URL. Optional `query`. |
 | `review_figma_frame` (prompt) | Reviews a Figma frame against the project's components and tokens, using a connected Figma MCP server. |
 
@@ -139,6 +143,10 @@ and `"version": null`.
 Each `guidance` page must be an HTTPS page, readable without signing in, whose text
 is in its HTML; JavaScript is not run and links are not followed. An unconfigured
 platform is an error listing the available ones, never another platform's guidance.
+
+URLs are fetched exactly as configured, but whenever the server returns a URL (a
+source, a citation, an error or the review prompt), any password and every query
+value are replaced by `REDACTED`, and the `#fragment` is left out.
 
 ## How it works
 

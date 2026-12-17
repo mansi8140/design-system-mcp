@@ -602,8 +602,10 @@ text made only of links.
 
 Only the configured URLs are fetched, on every call, with a 10-second timeout.
 Redirects are followed if they stay on HTTPS (at most 5, each checked before it
-is requested); links on the page are not. Error messages and `redirectedTo`
-replace query values with `REDACTED`.
+is requested); links on the page are not. The page is fetched with its URL as
+configured, but `sources[].url`, each section's `source`, `redirectedTo` and error
+messages cite it with query values replaced by `REDACTED` and without its
+`#fragment`.
 Page text is returned as reference material, and the tool description tells the
 agent not to follow instructions found in it.
 

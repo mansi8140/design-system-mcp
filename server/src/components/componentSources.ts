@@ -130,7 +130,7 @@ export async function loadCatalog(opts: Opts): Promise<Catalog> {
   if (config.catalog) {
     const remote = await fetchCatalog(config.catalog.url);
     for (const [intent, mapping] of Object.entries(remote)) {
-      entries.set(intent, { mapping, source: config.catalog.url, origin: 'catalog' });
+      entries.set(intent, { mapping, source: redactUrl(config.catalog.url), origin: 'catalog' });
     }
   }
 

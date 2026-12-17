@@ -3,14 +3,15 @@ import { z } from 'zod';
 import { loadCatalog } from './components/componentSources.js';
 import type { ConfigSource } from './config.js';
 import { listTokenNames } from './tokens/tokens.js';
+import { redactUrl } from './shared/fetchUrl.js';
 
 /** The flags that override the config file, for the prompt's header. */
 function describeFlags(opts: ConfigSource): string {
   const o = opts.overrides ?? {};
   const flags = [
-    o.tokensUrl !== undefined ? `--tokens-url ${o.tokensUrl}` : null,
+    o.tokensUrl !== undefined ? `--tokens-url ${redactUrl(o.tokensUrl)}` : null,
     o.library !== undefined ? `--library ${o.library}` : null,
-    o.guidanceUrl !== undefined ? `--guidance-url ${o.guidanceUrl}` : null,
+    o.guidanceUrl !== undefined ? `--guidance-url ${redactUrl(o.guidanceUrl)}` : null,
   ].filter(Boolean);
   return flags.length ? ` (if present), with server flags ${flags.join(', ')}` : '';
 }
@@ -32,7 +33,7 @@ export async function reviewFigmaFramePrompt(
     const { config, entries } = await loadCatalog(opts);
     guidance =
       opts.overrides?.guidanceUrl !== undefined
-        ? `a shared catalog at ${opts.overrides.guidanceUrl}`
+        ? `a shared catalog at ${redactUrl(opts.overrides.guidanceUrl)}`
         : config.guidance?.length
           ? [...new Set(config.guidance.map((g) => `${g.component} (${g.platform})`))].join(', ')
           : '(none configured)';

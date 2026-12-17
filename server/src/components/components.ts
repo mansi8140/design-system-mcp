@@ -1,6 +1,7 @@
 import { loadCatalog, toIntent, type CatalogEntry } from './componentSources.js';
 import type { ComponentMapping, ConfigSource } from '../config.js';
 import { ResolveError } from '../shared/errors.js';
+import { redactUrl } from '../shared/fetchUrl.js';
 import { getInstalledVersion } from './packages.js';
 
 type Opts = ConfigSource;
@@ -118,7 +119,7 @@ export async function listComponents(query: string | undefined, opts: Opts): Pro
     const source = warnings.length
       ? warnings.join(' ')
       : config.tokens && 'url' in config.tokens
-        ? `This project only configures a design-guide/token URL (${config.tokens.url}), which supplies tokens, not components.`
+        ? `This project only configures a design-guide/token URL (${redactUrl(config.tokens.url)}), which supplies tokens, not components.`
         : 'This project maps no components.';
     return {
       count: 0,

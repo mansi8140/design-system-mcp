@@ -151,7 +151,9 @@ async function readGuidancePage(page: GuidancePage): Promise<{ source: GuidanceS
     html: 'require',
   });
   const { sections, hasPasswordField } = readPage(body);
-  const chunks = sections.flatMap((s) => toChunks(s, url));
+  // `url` is fetched as configured; only its redacted form is returned to the client.
+  const cited = redactUrl(url);
+  const chunks = sections.flatMap((s) => toChunks(s, cited));
   const length = chunks.reduce((sum, c) => sum + c.text.length, 0);
   const requested = new URL(url);
   requested.hash = '';
@@ -165,7 +167,7 @@ async function readGuidancePage(page: GuidancePage): Promise<{ source: GuidanceS
         `which this server does not run. Configure a page whose HTML contains the text.`,
     );
   }
-  return { source: { url, ...(via ? { redirectedTo: redactUrl(finalUrl) } : {}) }, chunks };
+  return { source: { url: cited, ...(via ? { redirectedTo: redactUrl(finalUrl) } : {}) }, chunks };
 }
 
 const toSection = ({ path, text, source }: Chunk, matched?: string[]): GuidanceSection => ({
