@@ -6,7 +6,7 @@
     "primary-action": {
       "package": "@fluentui/react-components",
       "export": "Button",
-      "description": "The one most important action in a layout, e.g. Save on an edit form. Use appearance=\"primary\"."
+      "description": "The most important action in a layout."
     }
   },
   "guidance": [

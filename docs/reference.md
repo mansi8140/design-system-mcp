@@ -271,7 +271,9 @@ than 1,500 characters is split into several excerpts under the same heading.
 
 ## Prompt: `review_figma_frame`
 
-Argument: `figma_url` (required), a link to a Figma frame that includes its `node-id`.
+Arguments: `figma_url` (required), a link to a Figma frame that includes its
+`node-id`; and `context` (optional), code to review alongside the frame or facts
+about the layout it sits in, such as which action is the primary one.
 
 In Claude Code:
 
@@ -281,10 +283,20 @@ In Claude Code:
 
 The server returns instructions for the agent, filled in with the frame link,
 the project, its named intents, how many components were discovered from each
-library, and its token names, all read from the configuration at that moment.
-The agent then reads the frame with a **separately connected Figma MCP server**,
-checks components and values with this server's tools, proposes changes, and
-waits for approval before editing. After approval it applies the agreed
+library, its token names and its guidance pages, all read from the configuration
+at that moment, followed by any `context`. The agent then reads the frame with a
+**separately connected Figma MCP server** (or, if it can't and code was
+supplied, reviews the code alone), checks components, props, guidance and values
+with this server's tools, proposes changes, and waits for approval before
+editing.
+
+The instructions tell the agent to keep three kinds of evidence apart: what the
+configured guidance says (cited by section and URL), what the installed
+component API accepts (cited by declaration file and version, or a type-checker
+error, and stated without conditions), and what it infers from the frame, code
+or context. When a recommendation depends on a fact none of these show, such as
+which action on the screen matters most, the agent names that fact and makes the
+recommendation conditional. After approval it applies the agreed
 changes, runs the build, and checks accessibility (role, name, Tab focus, focus
 indicator, contrast) with the project's own tests or with Playwright and axe.
 [How the server works](architecture.md#the-figma-review-flow) shows who does
