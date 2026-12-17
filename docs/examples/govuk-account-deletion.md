@@ -46,3 +46,12 @@ I checked the prototype connections separately in Figma.
 
 This conclusion covers only the GOV.UK button guidance examined. It does not
 cover exact colours, contrast or other components.
+
+## Attribution
+
+The guidance summarized above, and the section heading "Warning buttons", come
+from the [GOV.UK Design System button component page](https://design-system.service.gov.uk/components/button/).
+Contains public sector information licensed under the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+The Government Digital Service does not endorse this project or this example.
+The account deletion flow and its screens are fictional.

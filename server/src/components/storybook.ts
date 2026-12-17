@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { ResolveError } from '../shared/errors.js';
-import { fetchHttpsText } from '../shared/fetchUrl.js';
+import { fetchHttpsText, redactUrl } from '../shared/fetchUrl.js';
 
 /**
  * Reads a published Storybook's index (index.json, Storybook 7+; or
@@ -78,12 +78,12 @@ async function fetchIndex(base: string, configured: string): Promise<IndexEntry[
   try {
     json = JSON.parse(fetched.body);
   } catch {
-    throw new ResolveError(`${configured} did not return a Storybook index: ${fetched.finalUrl} is not JSON.`);
+    throw new ResolveError(`${redactUrl(configured)} did not return a Storybook index: ${redactUrl(fetched.finalUrl)} is not JSON.`);
   }
   const entries = json.entries ?? json.stories;
   if (!entries || typeof entries !== 'object') {
     throw new ResolveError(
-      `${fetched.finalUrl} is not a Storybook index: it has no "entries" (Storybook 7+) or "stories" (Storybook 6) map.`,
+      `${redactUrl(fetched.finalUrl)} is not a Storybook index: it has no "entries" (Storybook 7+) or "stories" (Storybook 6) map.`,
     );
   }
   return Object.values(entries).filter((e): e is IndexEntry => typeof e?.id === 'string' && typeof e?.title === 'string');
@@ -104,7 +104,7 @@ async function load(url: string): Promise<StorybookComponent[]> {
     if (!current || e.title.length < current.title.length) main.set(name, e);
   }
   if (main.size === 0) {
-    throw new ResolveError(`The Storybook at ${base} lists no component stories.`);
+    throw new ResolveError(`The Storybook at ${redactUrl(base)} lists no component stories.`);
   }
 
   return [...main]

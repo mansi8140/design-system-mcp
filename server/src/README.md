@@ -10,7 +10,7 @@ Read the files in this order. Each one only uses files listed above it, plus
 | 3 | [`tools.ts`](tools.ts) | The six tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 264 |
 | 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags over it, and validates it. Every lookup starts here. | 214 |
 | | **Tokens** | | |
-| 5 | [`tokens/tokens.ts`](tokens/tokens.ts) | `get_design_token` and `list_design_tokens`: reads the token files or URL into one map of name → value and source. | 281 |
+| 5 | [`tokens/tokens.ts`](tokens/tokens.ts) | `get_design_token` and `list_design_tokens`: reads the token files or URL into one map of name → value and source. | 283 |
 | 6 | [`tokens/designMd.ts`](tokens/designMd.ts) | Turns a Markdown design guide (YAML front matter plus prose) into token JSON. | 89 |
 | | **Components** | | |
 | 7 | [`components/components.ts`](components/components.ts) | `resolve_component` and `list_components`: looks an intent up and adds the import statement and installed version. `resolveComponentMapping` is the same lookup, also returning the mapping, for `get_component_props`. | 142 |
@@ -27,7 +27,7 @@ Read the files in this order. Each one only uses files listed above it, plus
 | 16 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
 | | **Shared** | | |
 | | [`shared/errors.ts`](shared/errors.ts) | `ResolveError`: an error whose message is shown to the agent. | 2 |
-| | [`shared/fetchUrl.ts`](shared/fetchUrl.ts) | HTTPS-only fetching with a timeout, used for token URLs, catalogs, Storybook and guidance pages. | 76 |
+| | [`shared/fetchUrl.ts`](shared/fetchUrl.ts) | HTTPS-only fetching with a timeout, each redirect checked before it is followed, and `redactUrl` for URLs in error messages. Used for token URLs, catalogs, Storybook and guidance pages. | 161 |
 
 To follow one request, start in `tools.ts`: find the tool's name, and the last
 line of its registration names the function that does the work. The

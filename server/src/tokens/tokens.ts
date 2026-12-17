@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadConfig, type ConfigSource, type TokenSources } from '../config.js';
 import { parseDesignMd } from './designMd.js';
-import { fetchHttpsText } from '../shared/fetchUrl.js';
+import { fetchHttpsText, redactUrl } from '../shared/fetchUrl.js';
 import { ResolveError } from '../shared/errors.js';
 
 /** How an alias token's value was found. Present only when the token's $value is a reference. */
@@ -147,21 +147,23 @@ async function loadUrl(url: string, out: Map<string, TokenEntry>): Promise<strin
   });
   // A Markdown guide is recognized by its media type or by a .md path (raw hosts serve it as text/plain).
   const isMarkdown = /markdown/i.test(contentType) || MARKDOWN_PATH.test(new URL(finalUrl).pathname);
+  // The source named in results and errors: the configured URL without credentials or query values.
+  const source = redactUrl(url);
   let json: unknown;
   if (isMarkdown) {
-    json = parseDesignMd(body, url);
+    json = parseDesignMd(body, source);
   } else {
     try {
       json = JSON.parse(body);
     } catch {
       throw new ResolveError(
-        `${url} returned Content-Type ${contentType}, which is not a supported token format. ` +
+        `${redactUrl(url)} returned Content-Type ${contentType}, which is not a supported token format. ` +
           'tokens.url must return W3C design-token JSON or a Markdown design guide (.md).',
       );
     }
   }
-  addDocument(json, url, out);
-  return [url];
+  addDocument(json, source, out);
+  return [source];
 }
 
 async function load(

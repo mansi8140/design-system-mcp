@@ -18,6 +18,12 @@ uses the project's real tokens and components instead of guesses:
 The server only reads: config, token files and URLs, guidance pages, and the project's
 `node_modules`. It never edits files or runs the UI library's code.
 
+> **Not on npm yet.** The intended way to install the server is the npm package
+> `@mansi8140/design-system-mcp`, started with `npx`. That package has not been
+> published, so `npx @mansi8140/design-system-mcp` does not work yet. Until it
+> is, build the server from a clone of this repository, as the quick start below
+> does.
+
 ## What you need
 
 - **Node.js 20.19+ or 22.12+** and npm. The server alone needs Node 20; the
@@ -81,8 +87,30 @@ everything without Claude, run the end-to-end tests: `(cd server && npm test)`.
 
 ## Use it in your own project
 
-Add this to the `.mcp.json` at the root of **your** project, replacing the path
-with where you cloned this repo and the two placeholders with your own values:
+**With npm (intended; not published yet).** Once `@mansi8140/design-system-mcp`
+is on npm, add this to the `.mcp.json` at the root of **your** project and replace
+the two placeholders:
+
+```json
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@mansi8140/design-system-mcp@0.1.0",
+        "--tokens-url", "<YOUR_TOKEN_URL>",
+        "--library", "<YOUR_UI_PACKAGE>"
+      ]
+    }
+  }
+}
+```
+
+**From a clone (works today).** Until the package is published, use the server
+you built in the quick start instead, replacing the path with where you cloned
+this repo:
 
 ```json
 {
@@ -111,10 +139,6 @@ server looks for your UI package in that folder's `node_modules` (add
 are separate inputs: the server reports both, but does not apply your tokens to
 the library's theme; your app does that.
 
-Once the package is published to npm as `@mansi8140/design-system-mcp`, replace
-`"command": "node"` and the path with `"command": "npx"` and
-`"-y", "@mansi8140/design-system-mcp@0.1.0"`.
-
 For local token files, guidance pages, a Storybook link, a shared component
 catalog, or your own intent names, add a `design-system.json` to your project; see the
 [configuration reference](docs/reference.md#configuration).
@@ -126,7 +150,7 @@ catalog, or your own intent names, add a `design-system.json` to your project; s
 | [How the server works](docs/architecture.md) | Follow a token and a component lookup through the code, and see who does what in a Figma review |
 | [Reference](docs/reference.md) | Look up every tool's input and output, the review prompt, flags, `design-system.json`, token formats and component sources |
 | [Example: reviewing an account deletion flow with GOV.UK guidance](docs/examples/govuk-account-deletion.md) | See how guidance from `get_design_guidance` led to one approved button change, and what a follow-up review confirmed |
-| [`server/README.md`](server/README.md) | Use the published npm package (this is its npm page) |
+| [`server/README.md`](server/README.md) | Read the npm package's page: it is shown on npm once the package is published, and describes the `npx` setup |
 
 ## Repository layout
 
@@ -150,13 +174,23 @@ token, catalog, Storybook and guidance URLs from a local HTTPS server, so they n
 network access. They need `openssl` on your `PATH` to create that server's
 temporary certificate.
 
-## Trademarks and third-party software
+## Trademarks and third-party material
 
 Library and product names in this repository, such as Mantine, Primer, Carbon,
-Fluent and Storybook, are used only to show which packages and formats the server works
-with. They belong to their owners, who are not affiliated with this project and
-do not endorse it. The example design guide and its values are fictional.
+Fluent, GOV.UK and Storybook, are used only to show which packages and formats the
+server works with. They belong to their owners, who are not affiliated with this
+project and do not endorse it. The example design guide and its values are
+fictional.
 
-This project's own code is released under the [MIT License](LICENSE). Its npm
-dependencies are distributed under their own licenses, which are included in
-their packages when installed.
+This project's own code is released under the [MIT License](LICENSE). Material
+from others that appears in this repository's documentation:
+
+| Material | Where | Source and license |
+|---|---|---|
+| Summary of GOV.UK button guidance and the heading "Warning buttons" | [`docs/examples/govuk-account-deletion.md`](docs/examples/govuk-account-deletion.md) | [GOV.UK Design System](https://design-system.service.gov.uk/components/button/). Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). |
+| Two prop descriptions from Fluent UI's type declarations | [`docs/reference.md`](docs/reference.md#get_component_props) | `@fluentui/react-button` 9.11.4, Copyright (c) Microsoft Corporation, MIT License (its text ships in the package's `LICENSE` file). |
+
+None of this material is included in the npm package. The Fluent example reads
+Microsoft's pages live and does not copy them. The npm dependencies (for example
+`@modelcontextprotocol/sdk`, `zod`, `yaml`, `parse5`) are not bundled: npm
+installs them separately, each with its own license.

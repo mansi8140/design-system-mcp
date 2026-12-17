@@ -5,8 +5,9 @@ start with the [README](../README.md); for how the code fits together, see
 [How the server works](architecture.md).
 
 The example results on this page are what the server returns for the repo's
-[`examples/react`](../examples/react) project, except for `get_component_props`
-and `get_design_guidance`, which use [`examples/fluent`](../examples/fluent).
+[`examples/react`](../examples/react) project, except for `get_component_props`,
+which uses [`examples/fluent`](../examples/fluent), and `get_design_guidance`,
+which reads a fictional guidance page written for this documentation.
 
 - [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components), [`get_component_props`](#get_component_props), [`get_design_guidance`](#get_design_guidance)
 - [Prompt: `review_figma_frame`](#prompt-review_figma_frame)
@@ -143,7 +144,11 @@ the props to ask about:
 `{ "intent": "Button", "props": ["appearance", "disabled", "type"] }`.
 Without `props`, every prop the reader can read is listed.
 
-For the Fluent Button in `examples/fluent` (descriptions shortened):
+For the Fluent Button in `examples/fluent` (descriptions shortened). The two
+`description` values are quoted from the type declarations of
+`@fluentui/react-button` 9.11.4, Copyright (c) Microsoft Corporation, released
+under the MIT License; the server reads them from the installed package and does
+not redistribute it:
 
 ```json
 {
@@ -233,19 +238,23 @@ Input: a configured component and platform, and optionally a query.
 { "component": "button", "platform": "ios", "query": "Save and Cancel in a navigation bar" }
 ```
 
+For a project whose `design-system.json` lists one iOS button page. The page,
+its text and `design.example.com` are fictional, written for this example; the
+result was produced by serving that page locally:
+
 ```json
 {
   "component": "button",
   "platform": "ios",
   "query": "Save and Cancel in a navigation bar",
-  "sources": [{ "url": "https://fluent2.microsoft.design/components/ios/core/button/usage" }],
+  "sources": [{ "url": "https://design.example.com/ios/button" }],
   "count": 1,
   "sections": [
     {
-      "heading": "Follow native patterns",
-      "path": ["Button Preview", "Layout", "Follow native patterns"],
-      "excerpt": "In iOS, the Back button always goes at the top left in the navigation bar. …",
-      "source": "https://fluent2.microsoft.design/components/ios/core/button/usage",
+      "heading": "Navigation bar actions",
+      "path": ["Button", "Layout", "Navigation bar actions"],
+      "excerpt": "When Save and Cancel appear together in a navigation bar, put Cancel on the leading side and Save on the trailing side. …",
+      "source": "https://design.example.com/ios/button",
       "matched": ["save", "cancel", "navigation", "bar"]
     }
   ]
@@ -471,14 +480,19 @@ complete, fictional guide in this layout that you can copy as a starting point.
 
 `--tokens-url` or `"tokens": { "url": "https://..." }`. The URL must:
 
-- be `https://` (a redirect to plain HTTP is refused);
+- be `https://`, with no user name or password in it. Each redirect is checked
+  before it is followed: one to plain HTTP or to a URL with credentials is
+  refused without being requested, and at most 5 redirects are followed;
 - return the raw file itself, for example from GitHub raw, S3 or a CDN: W3C token
   JSON or a Markdown design guide. A guide is recognized by a `.md`/`.markdown`
   path or a `text/markdown` Content-Type, so a raw `.md` link served as
   `text/plain` works. JSON may be served as `application/json` or `text/plain`;
 - be readable without credentials. Authenticated sources aren't supported yet.
 
-It is fetched on every call, with a 10-second timeout. If it returns something
+It is fetched on every call, with a 10-second timeout for the whole redirect
+chain. Error messages and the token `source` show the URL with any query values
+replaced by `REDACTED` (`?token=REDACTED`), so a key in a query string is not
+repeated back; the server still requests the URL as configured. If it returns something
 else, both token tools return a tool error instead of an empty list:
 
 - an HTML page (a docs site, a GitHub `blob/` page, a login page):
@@ -587,7 +601,9 @@ text made only of links.
 - content in hidden tabs or panels, which is left out **without** a message.
 
 Only the configured URLs are fetched, on every call, with a 10-second timeout.
-Redirects are followed if they stay on HTTPS; links on the page are not.
+Redirects are followed if they stay on HTTPS (at most 5, each checked before it
+is requested); links on the page are not. Error messages and `redirectedTo`
+replace query values with `REDACTED`.
 Page text is returned as reference material, and the tool description tells the
 agent not to follow instructions found in it.
 
@@ -614,7 +630,7 @@ Other keys are ignored, so a team can host a whole `design-system.json`.
   JSON, and be readable without signing in.
 - **Updates:** it is fetched on every `get_design_guidance` call, so changes need no
   restart. Other tools never fetch it.
-- **Errors** name the URL and the fix: an HTML page, invalid JSON, a missing or
+- **Errors** name the URL, with query values replaced by `REDACTED`, and the fix: an HTML page, invalid JSON, a missing or
   invalid `guidance` list, or an address that can't be reached.
 - **Trust:** the catalog decides which pages the server fetches from each
   developer's machine, so use one only from a team you trust.

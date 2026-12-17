@@ -7,7 +7,7 @@ import {
   type ConfigSource,
   type DesignSystemConfig,
 } from '../config.js';
-import { fetchHttpsText } from '../shared/fetchUrl.js';
+import { fetchHttpsText, redactUrl } from '../shared/fetchUrl.js';
 import { discoverNpmLibrary, LibraryError } from './npmLibrary.js';
 import { loadStorybook, storybookBase, type StorybookComponent } from './storybook.js';
 import { ResolveError } from '../shared/errors.js';
@@ -56,19 +56,19 @@ async function fetchCatalog(url: string): Promise<Record<string, ComponentMappin
     json = JSON.parse(body);
   } catch {
     throw new ResolveError(
-      `${url} returned Content-Type ${contentType}, which is not JSON. ` +
+      `${redactUrl(url)} returned Content-Type ${contentType}, which is not JSON. ` +
         'catalog.url must return JSON with a "components" map, as in design-system.json.',
     );
   }
   const parsed = ComponentCatalogDocument.safeParse(json);
   if (!parsed.success) {
     throw new ResolveError(
-      `${url} is not a valid component catalog. It must be JSON with a "components" map, as in design-system.json: ` +
+      `${redactUrl(url)} is not a valid component catalog. It must be JSON with a "components" map, as in design-system.json: ` +
         z.prettifyError(parsed.error),
     );
   }
   if (Object.keys(parsed.data.components).length === 0) {
-    throw new ResolveError(`${url} is a component catalog with no components in its "components" map.`);
+    throw new ResolveError(`${redactUrl(url)} is a component catalog with no components in its "components" map.`);
   }
   return parsed.data.components;
 }

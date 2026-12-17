@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { GuidanceCatalogDocument, loadConfig, type ConfigSource, type GuidancePage } from '../config.js';
 import { ResolveError } from '../shared/errors.js';
-import { fetchHttpsText } from '../shared/fetchUrl.js';
+import { fetchHttpsText, redactUrl } from '../shared/fetchUrl.js';
 import { readPage, type PageSection } from './htmlSections.js';
 import { search } from './search.js';
 
@@ -70,14 +70,14 @@ async function fetchGuidanceCatalog(url: string): Promise<GuidancePage[]> {
     json = JSON.parse(body);
   } catch (err) {
     throw new ResolveError(
-      `The guidance catalog at ${url} (Content-Type: ${contentType}) is not valid JSON: ${(err as Error).message}. ` +
+      `The guidance catalog at ${redactUrl(url)} (Content-Type: ${contentType}) is not valid JSON: ${(err as Error).message}. ` +
         '--guidance-url must return JSON with a "guidance" list, as in design-system.json.',
     );
   }
   const parsed = GuidanceCatalogDocument.safeParse(json);
   if (!parsed.success) {
     throw new ResolveError(
-      `${url} is not a valid guidance catalog. It must be JSON like ` +
+      `${redactUrl(url)} is not a valid guidance catalog. It must be JSON like ` +
         `{ "guidance": [{ "component": "button", "platform": "web", "url": "https://..." }] }: ` +
         z.prettifyError(parsed.error),
     );
@@ -90,7 +90,7 @@ async function loadPages(opts: ConfigSource): Promise<{ pages: GuidancePage[]; l
   // Read even when the flag replaces its guidance, so a broken config file is reported as it is for every tool.
   const config = await loadConfig(opts);
   const catalogUrl = opts.overrides?.guidanceUrl;
-  if (catalogUrl !== undefined) return { pages: await fetchGuidanceCatalog(catalogUrl), listedIn: catalogUrl };
+  if (catalogUrl !== undefined) return { pages: await fetchGuidanceCatalog(catalogUrl), listedIn: redactUrl(catalogUrl) };
   if (config.guidance) return { pages: config.guidance, listedIn: opts.configPath };
   throw new ResolveError(
     `No guidance pages are configured. Pass --guidance-url https://... to the server, or add ` +
@@ -155,17 +155,17 @@ async function readGuidancePage(page: GuidancePage): Promise<{ source: GuidanceS
   const length = chunks.reduce((sum, c) => sum + c.text.length, 0);
   const requested = new URL(url);
   requested.hash = '';
-  const via = finalUrl === requested.href ? '' : ` (redirected to ${finalUrl})`;
+  const via = finalUrl === requested.href ? '' : ` (redirected to ${redactUrl(finalUrl)})`;
   if (hasPasswordField && length < 500) {
-    throw new ResolveError(`${url}${via} returned what looks like a sign-in page. Pages behind a login are not supported.`);
+    throw new ResolveError(`${redactUrl(url)}${via} returned what looks like a sign-in page. Pages behind a login are not supported.`);
   }
   if (length < MIN_PAGE_TEXT) {
     throw new ResolveError(
-      `${url}${via} has no readable guidance in its HTML. The page may build its content with JavaScript, ` +
+      `${redactUrl(url)}${via} has no readable guidance in its HTML. The page may build its content with JavaScript, ` +
         `which this server does not run. Configure a page whose HTML contains the text.`,
     );
   }
-  return { source: { url, ...(via ? { redirectedTo: finalUrl } : {}) }, chunks };
+  return { source: { url, ...(via ? { redirectedTo: redactUrl(finalUrl) } : {}) }, chunks };
 }
 
 const toSection = ({ path, text, source }: Chunk, matched?: string[]): GuidanceSection => ({
