@@ -5,72 +5,99 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Use your own design system – setup guide</title>
 <meta name="description" content="Connect Claude Code to your team's UI library and design guidance with two small config files.">
-<meta property="og:title" content="Use your own design system">
+<meta property="og:title" content="Use your own design system – setup guide">
 <meta property="og:description" content="Connect Claude Code to your team's UI library and design guidance with two small config files.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{BASE_URL}}/setup">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5c46'/%3E%3Cpath d='M11 25V8h11M11 16h9' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/site.css">
 <style>
-  :root { --ink: #1d2a26; --soft: #52615b; --line: #cfd8d3; --paper: #fbfcfa; --fern: #20604a; --tint: #eaf0ec; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.6 system-ui, sans-serif; }
-  header, main { max-width: 44rem; margin: 0 auto; padding: 1.25rem; }
-  main { padding-bottom: 4rem; }
-  h1 { font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 1rem 0; text-wrap: balance; }
-  h2 { font-size: 1.625rem; line-height: 1.25; margin: 3.5rem 0 .5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
-  h3 { font-size: 1.1875rem; line-height: 1.35; margin: 2rem 0 .375rem; }
-  a { color: var(--fern); overflow-wrap: anywhere; }
-  code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9375rem; }
-  code { overflow-wrap: anywhere; }
-  pre { margin: 0; padding: .875rem 1rem; background: var(--tint); white-space: pre-wrap; overflow-wrap: anywhere; }
-  p > code, li > code, dt > code { background: var(--tint); padding: .1em .3em; border-radius: 4px; }
-  .command { border-radius: 6px; margin: .5rem 0 1rem; }
-  .file { margin: 1rem 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .625rem .625rem .625rem 1rem; }
-  .bar strong { font-family: ui-monospace, Menlo, Consolas, monospace; }
-  .bar span { display: block; color: var(--soft); font-size: .9375rem; }
-  button { min-height: 2.75rem; padding: .5rem 1rem; border: 0; border-radius: 6px; background: var(--fern); color: #fff; font: 600 1rem system-ui, sans-serif; cursor: pointer; }
-  button:hover { background: #17493a; }
-  :focus-visible { outline: 3px solid #d08a1d; outline-offset: 2px; }
-  [role=status] { margin: 0; padding: 0 1rem; color: var(--soft); }
-  [role=status]:not(:empty) { padding-bottom: .625rem; }
-  dl { margin: 1rem 0; }
-  dt { font-weight: 600; margin-top: .75rem; }
-  dd { margin: 0; }
-  blockquote { margin: .75rem 0; padding: 0 0 0 1rem; border-left: 4px solid var(--fern); font-size: 1.1875rem; }
-  li { margin-bottom: .5rem; }
+  .layout { display: grid; gap: 2rem 4rem; padding-block: clamp(2.5rem, 6vw, 4.5rem) 0; }
+  .layout > * { min-width: 0; }
+  h1 { font-size: clamp(2.25rem, 1.5rem + 2.8vw, 3.5rem); }
+  .lede { margin: 1rem 0 0; font-size: 1.1875rem; line-height: 1.5; }
+  .toc ol { margin: 0; padding: 0; list-style: none; }
+  .toc li { margin: 0; }
+  .toc a { display: inline-block; padding: .3125rem 0; color: var(--ink); font-weight: 600; }
+  .toc ol ol { padding-left: 1rem; }
+  .toc ol ol a { font-weight: 400; }
+  .intro, article { max-width: 45rem; }
+  article > h2:first-child { margin-top: clamp(1rem, 3vw, 2.5rem); }
+  .which { display: grid; gap: 1.5rem 2.5rem; margin: 2.25rem 0 0; padding: 1.5rem 0; border-block: 1px solid var(--line); }
+  .which dt { margin-bottom: .25rem; font-weight: 700; }
+  .which dd { margin: 0; }
+  .which code { overflow-wrap: anywhere; }
+  h2 { margin: clamp(3.5rem, 7vw, 5rem) 0 .75rem; }
+  h3 { margin: 2.5rem 0 .5rem; }
+  article ul, article ol { margin: 0 0 1rem; padding-left: 1.75rem; }
+  article li { margin-bottom: .5rem; }
+  .filename { font-family: var(--mono); font-size: .9375rem; }
+  .where { display: block; color: var(--soft); font-size: .9375rem; line-height: 1.4; }
+  .scroller { overflow-x: auto; }
+  .scroller:focus-visible { outline-offset: -3px; }
+  .scroller pre { width: max-content; min-width: 100%; font-size: .8125rem; overflow: visible; }
+  .values { margin: 1.5rem 0; }
+  .values dt { font-weight: 700; }
+  .values dd { margin: 0 0 1rem; }
+  .optional { margin: 2rem 0 0; padding: 1.25rem 1.375rem; border-radius: 12px; background: var(--stage); }
+  .optional h3 { margin-top: 0; }
+  .optional .code { margin: 0; }
+  .ask { margin: .375rem 0 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.45; }
+  @media (min-width: 44rem) { .which { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 62rem) {
+    .layout { grid-template-columns: 15rem minmax(0, 45rem); }
+    .toc { grid-area: 1 / 1 / span 2; position: sticky; top: 2rem; align-self: start; }
+    .intro, article { grid-column: 2; }
+  }
 </style>
 </head>
 <body>
-<header><a href="/">Back to the Fernhollow demo</a></header>
-<main>
-  <h1>Use your own design system</h1>
-  <p>Add two small files to your project, and Claude Code can answer from your team's UI library and design guidance.</p>
+<header class="site-header"><div class="wrap">
+  <a class="brand" href="/">Fernhollow <span>MCP demo</span></a>
+  <nav aria-label="Main">
+    <a href="/">Demo</a>
+    <a href="/guides/button">Button guide</a>
+    <a href="/setup" aria-current="page">Setup</a>
+  </nav>
+</div></header>
+<main class="wrap layout">
+  <div class="intro">
+    <h1>Use your own design system</h1>
+    <p class="lede">Add two small files to your project, and Claude Code can answer from your team's UI library and design guidance.</p>
 
-  <dl>
-    <dt>The public demo URL</dt>
-    <dd><code>{{BASE_URL}}/mcp</code> always answers from Fernhollow, a fictional design system. Giving it a link to your docs doesn't change that.</dd>
-    <dt>Your own design system</dt>
-    <dd>Use the <a href="https://www.npmjs.com/package/@mansi8140/design-system-mcp/v/0.1.0">published npm package</a> with config files in your project. It runs on your computer and reads the library installed there. You don't need the demo URL.</dd>
-  </dl>
-  <p><a href="#set-up">Set it up for your team</a> if you're first. <a href="#join">Use your team's setup</a> if the files are already in your project.</p>
+    <dl class="which">
+      <div><dt>The hosted demo</dt>
+      <dd><code>{{BASE_URL}}/mcp</code> always answers from Fernhollow, a fictional design system. Giving it a link to your docs doesn't change that. <a href="/">Back to the demo</a></dd></div>
+      <div><dt>Your own design system</dt>
+      <dd>Use the <a href="https://www.npmjs.com/package/@mansi8140/design-system-mcp/v/0.1.0">published npm package</a> with config files in your project. It runs on your computer and reads the library installed there. You don't need the demo URL.</dd></div>
+    </dl>
+  </div>
+  <nav class="toc" aria-label="On this page">
+    <ol>
+      <li><a href="#set-up">Set it up for your team</a>
+        <ol>
+          <li><a href="#start-server">Add .mcp.json</a></li>
+          <li><a href="#choose-sources">Add design-system.json</a></li>
+          <li><a href="#share">Check and share it</a></li>
+        </ol>
+      </li>
+      <li><a href="#join">Use your team's setup</a></li>
+    </ol>
+  </nav>
+  <article>
+    <h2 id="set-up">Set it up for your team</h2>
+    <p>For the first developer or design-system lead. You need:</p>
+    <ul>
+      <li>Node.js 20 or later, and Claude Code</li>
+      <li>a project with your UI library installed from npm</li>
+      <li>a web page with your button guidance</li>
+    </ul>
 
-  <h2 id="set-up">Set it up for your team</h2>
-  <p>For the first developer or design-system lead. You need:</p>
-  <ul>
-    <li>Node.js 20 or later, and Claude Code</li>
-    <li>a project with your UI library installed from npm</li>
-    <li>a web page with your button guidance</li>
-  </ul>
-
-  <h3>1. Add the file that starts the server</h3>
-  <p>Copy it as is. If your project already has this file, add the <code>design-system</code> entry to its <code>mcpServers</code>.</p>
-  <div class="file">
-    <div class="bar">
-      <div><strong>.mcp.json</strong><span>Save in your project's root folder, next to package.json</span></div>
-      <button type="button" data-copy="mcp-json">Copy .mcp.json</button>
-    </div>
-    <p role="status"></p>
-    <pre id="mcp-json">{
+    <h3 id="start-server">1. Add the file that starts the server</h3>
+    <p>Copy it as is. If your project already has this file, add the <code>design-system</code> entry to its <code>mcpServers</code>.</p>
+      <div class="code copy-group">
+        <div class="bar"><span><strong class="filename">.mcp.json</strong><span class="where">Save in your project's root folder, next to package.json</span></span><span role="status"></span><button class="btn main" type="button" data-copy="mcp-json">Copy .mcp.json</button></div>
+        <div class="scroller" tabindex="0" role="region" aria-label=".mcp.json contents"><pre id="mcp-json">{
   "mcpServers": {
     "design-system": {
       "type": "stdio",
@@ -78,18 +105,14 @@
       "args": ["-y", "@mansi8140/design-system-mcp@0.1.0"]
     }
   }
-}</pre>
-  </div>
+}</pre></div>
+      </div>
 
-  <h3>2. Add the file that says what to read</h3>
-  <p>This example uses Microsoft's Fluent library and its public button page. Change two values to make it yours.</p>
-  <div class="file">
-    <div class="bar">
-      <div><strong>design-system.json</strong><span>Save in the same root folder</span></div>
-      <button type="button" data-copy="design-system-json">Copy design-system.json</button>
-    </div>
-    <p role="status"></p>
-    <pre id="design-system-json">{
+    <h3 id="choose-sources">2. Add the file that says what to read</h3>
+    <p>This example uses Microsoft's Fluent library and its public button page. Change two values to make it yours.</p>
+      <div class="code copy-group">
+        <div class="bar"><span><strong class="filename">design-system.json</strong><span class="where">Save in the same root folder</span></span><span role="status"></span><button class="btn main" type="button" data-copy="design-system-json">Copy design-system.json</button></div>
+        <div class="scroller" tabindex="0" role="region" aria-label="design-system.json contents"><pre id="design-system-json">{
   "library": "@fluentui/react-components",
   "guidance": [
     {
@@ -98,58 +121,45 @@
       "url": "https://fluent2.microsoft.design/components/web/react/core/button/usage"
     }
   ]
-}</pre>
-  </div>
-  <dl>
-    <dt>Change <code>library</code></dt>
-    <dd>Use the npm package name of your UI library. It must already be installed in this project.</dd>
-    <dt>Change <code>url</code></dt>
-    <dd>Use your team's button guidance page. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript.</dd>
-  </dl>
-  <p>Keep <code>button</code> and <code>web</code> for a web button page, or change them to match your page.</p>
+}</pre></div>
+      </div>
+    <dl class="values">
+      <dt>Change <code>library</code></dt>
+      <dd>Use the npm package name of your UI library. It must already be installed in this project.</dd>
+      <dt>Change <code>url</code></dt>
+      <dd>Use your team's button guidance page. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript.</dd>
+    </dl>
+    <p>Keep <code>button</code> and <code>web</code> for a web button page, or change them to match your page.</p>
+    <div class="optional">
+      <h3>Only if you want to try the Fluent example first</h3>
+      <p>Install Fluent in a test project. Skip this command when you use your own library.</p>
+      <div class="code"><pre class="command">npm install @fluentui/react-components</pre></div>
+    </div>
 
-  <h3>Only if you want to try the Fluent example first</h3>
-  <p>Install Fluent in a test project. Skip this command when you use your own library.</p>
-  <pre class="command">npm install @fluentui/react-components</pre>
+    <h3 id="share">3. Check it, then share it</h3>
+    <p>Follow the steps in the next section to check the setup. When it works, commit both files so your teammates get them.</p>
 
-  <h3>3. Check it, then share it</h3>
-  <p>Follow the steps in the next section to check the setup. When it works, commit both files so your teammates get them.</p>
+    <h2 id="join">Use your team's setup</h2>
+    <p>For the next developer. Your team has already put <code>.mcp.json</code> and <code>design-system.json</code> in the project, so there are no files to create. You need Node.js 20 or later, and Claude Code.</p>
+    <ol>
+      <li>Get the latest version of the project and open a terminal in its root folder, the one with <code>.mcp.json</code>.</li>
+      <li>Install the project's dependencies the way you normally do, such as <code>npm install</code>. The server reads your UI library from there.</li>
+      <li>In the same folder, run <code>claude</code>. If it asks about the <code>design-system</code> server, approve it.</li>
+      <li>Run <code>/mcp</code> and check that <code>design-system</code> is connected.</li>
+      <li>Ask:
+        <p class="ask">Which Button should I import, what version is installed here, and when does our web guidance recommend making it primary?</p></li>
+    </ol>
 
-  <h2 id="join">Use your team's setup</h2>
-  <p>For the next developer. Your team has already put <code>.mcp.json</code> and <code>design-system.json</code> in the project, so there are no files to create. You need Node.js 20 or later, and Claude Code.</p>
-  <ol>
-    <li>Get the latest version of the project and open a terminal in its root folder, the one with <code>.mcp.json</code>.</li>
-    <li>Install the project's dependencies the way you normally do, such as <code>npm install</code>. The server reads your UI library from there.</li>
-    <li>In the same folder, run <code>claude</code>. If it asks about the <code>design-system</code> server, approve it.</li>
-    <li>Run <code>/mcp</code> and check that <code>design-system</code> is connected.</li>
-    <li>Ask:
-      <blockquote>Which Button should I import, what version is installed here, and when does our web guidance recommend making it primary?</blockquote></li>
-  </ol>
-
-  <h3>What a good answer looks like</h3>
-  <ul>
-    <li>An import from your team's library</li>
-    <li>The version installed in your copy of the project</li>
-    <li>What your guidance says about primary buttons, with a link to your team's page. If the page doesn't cover them, the answer should say so.</li>
-  </ul>
-  <p>If the answer mentions Fernhollow, it came from the public demo instead.</p>
-
-  <p><a href="/">Back to the Fernhollow demo</a></p>
+    <h3>What a good answer looks like</h3>
+    <ul>
+      <li>An import from your team's library</li>
+      <li>The version installed in your copy of the project</li>
+      <li>What your guidance says about primary buttons, with a link to your team's page. If the page doesn't cover them, the answer should say so.</li>
+    </ul>
+    <p>If the answer mentions Fernhollow, it came from the hosted demo instead.</p>
+  </article>
 </main>
-<script>
-  for (const button of document.querySelectorAll('[data-copy]')) {
-    const source = document.getElementById(button.dataset.copy);
-    const status = button.closest('.file').querySelector('[role=status]');
-    button.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(source.textContent + '\n');
-        status.textContent = 'Copied.';
-      } catch {
-        getSelection().selectAllChildren(source);
-        status.textContent = 'Copying was blocked. The text is selected, so you can copy it yourself.';
-      }
-    });
-  }
-</script>
+<footer class="site-footer"><div class="wrap"><p>Fernhollow is a fictional design system, made to demonstrate this MCP server.</p></div></footer>
+<script src="/assets/copy.js" defer></script>
 </body>
 </html>

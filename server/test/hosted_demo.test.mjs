@@ -159,7 +159,7 @@ test('on Vercel, citations use the production domain, whether or not Vercel has 
 });
 
 test('the setup guide is linked from the landing page and shows the same files as the README', async () => {
-  assert.match(await (await fetch(demo.url)).text(), /<a href="\/setup">Use your own design system<\/a>/);
+  assert.match(await (await fetch(demo.url)).text(), /<a [^>]*href="\/setup">Use your own design system<\/a>/);
   const page = await fetch(`${demo.url}/setup`);
   assert.equal(page.status, 200);
   const html = await page.text();
@@ -171,6 +171,31 @@ test('the setup guide is linked from the landing page and shows the same files a
   const shown = ['mcp-json', 'design-system-json'].map((id) => new RegExp(`<pre id="${id}">([^]*?)</pre>`).exec(html)[1]);
   assert.deepEqual(shown, documented);
   shown.forEach((text) => JSON.parse(text));
+});
+
+test('the worked example quotes the guide and links to that section', async () => {
+  const landing = await (await fetch(demo.url)).text();
+  const guide = await (await fetch(`${demo.url}/guides/button`)).text();
+  const quote = /The guide says: “([^”]+)”/.exec(landing)[1];
+  const [, anchor, heading] = /href="\/guides\/button#([\w-]+)">Read the source: ([^<]+)</.exec(landing);
+  const section = new RegExp(`<h2 id="${anchor}">${heading}</h2>([^]*?)<h2`).exec(guide);
+  assert.ok(section?.[1].includes(quote));
+});
+
+test('every stylesheet and script the pages use is served', async () => {
+  const paths = new Set();
+  for (const page of ['/', '/setup', '/guides/button', '/assets/site.css']) {
+    const text = await (await fetch(demo.url + page)).text();
+    for (const [found] of text.matchAll(/\/assets\/[\w.-]+/g)) paths.add(found);
+  }
+  assert.equal(paths.size, 2);
+  const types = { css: 'text/css', js: 'text/javascript' };
+  for (const asset of paths) {
+    const res = await fetch(demo.url + asset);
+    assert.equal(res.status, 200);
+    assert.ok(res.headers.get('content-type').startsWith(types[asset.split('.').pop()]));
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), await readFile(path.join(PAGES_DIR, asset)));
+  }
 });
 
 test('a missing or unusable public address stops the service at startup', () => {

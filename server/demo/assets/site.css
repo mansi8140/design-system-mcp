@@ -1,0 +1,73 @@
+/* Shared by /, /setup and /guides/button. Red is reserved for destructive actions. */
+:root {
+  --paper: #faf7f0;
+  --surface: #fffefb;
+  --stage: #e8e9dd;
+  --line: #dad7c9;
+  --control: #7d877c;
+  --ink: #17332a;
+  --soft: #50615a;
+  --fern: #1f5c46;
+  --fern-dark: #164534;
+  --warn: #a8281c;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 system-ui, sans-serif; }
+h1, h2, h3 { margin: 0; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: clamp(2.375rem, 1.5rem + 3vw, 3.875rem); font-weight: 700; line-height: 1.02; letter-spacing: -.035em; }
+h2 { font-size: clamp(1.625rem, 1.3rem + 1.3vw, 2.25rem); font-weight: 700; letter-spacing: -.022em; }
+h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.35; letter-spacing: -.008em; }
+p { margin: 0 0 1rem; }
+a { color: var(--fern); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+[id] { scroll-margin-top: 2rem; }
+.wrap { width: 100%; max-width: 78rem; margin: 0 auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
+.soft { color: var(--soft); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Product header */
+.site-header { border-bottom: 1px solid var(--line); }
+.site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; min-height: 4rem; }
+.brand { color: var(--ink); font-size: 1.1875rem; font-weight: 800; letter-spacing: -.02em; text-decoration: none; }
+.brand span { margin-left: .5rem; color: var(--soft); font-size: 1rem; font-weight: 500; letter-spacing: 0; }
+@media (max-width: 40rem) { .brand span { display: none; } }
+.site-header nav { display: flex; gap: clamp(1rem, 4vw, 2rem); }
+.site-header nav a { padding: 1.1875rem 0; color: var(--soft); font-size: 1rem; font-weight: 500; text-decoration: none; }
+.site-header nav a:hover { color: var(--ink); text-decoration: underline; }
+.site-header nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+.site-footer { margin-top: clamp(4rem, 9vw, 7rem); padding-block: 1.75rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9375rem; }
+.site-footer p { margin: 0; }
+
+/* Fernhollow's buttons. Used for real controls and, as plain text, inside the example screens. */
+.btn { display: inline-block; padding: .6875rem 1.125rem; border: 1.5px solid transparent; border-radius: 8px; font: 600 1rem/1.35 system-ui, sans-serif; text-align: center; text-decoration: none; }
+.btn.main { background: var(--fern); color: #fff; }
+.btn.plain { background: var(--surface); border-color: var(--control); color: var(--ink); }
+.btn.warn { background: var(--warn); color: #fff; }
+a.btn, button.btn { cursor: pointer; }
+a.btn:hover, button.btn:hover { text-decoration: none; }
+a.main:hover, button.main:hover { background: var(--fern-dark); }
+a.plain:hover, button.plain:hover { border-color: var(--ink); }
+
+/* Code and copying */
+code, pre { font-family: var(--mono); font-size: .9em; }
+pre { margin: 0; padding: 1rem 1.125rem; font-size: .875rem; line-height: 1.65; overflow-x: auto; }
+pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code { margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.code pre:focus-visible { outline-offset: -3px; }
+.code .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; padding: .625rem .625rem .625rem 1.125rem; border-bottom: 1px solid var(--line); }
+.code .bar > :first-child { margin-right: auto; }
+@media (max-width: 40rem) {
+  .code .bar > :first-child { flex-basis: 100%; }
+  .bar [role=status] { order: 1; }
+}
+.bar .btn { padding: .5rem .875rem; font-size: .9375rem; }
+[role=status] { color: var(--soft); font-size: .9375rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}

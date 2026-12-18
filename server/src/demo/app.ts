@@ -8,7 +8,7 @@ import type { BundledGuidance } from '../guidance/guidance.js';
 import { PACKAGE_VERSION } from '../server.js';
 import { registerGuidanceTool } from '../tools.js';
 
-/** The demo's web pages. Sits next to dist/. */
+/** The demo's web pages and their assets. Sits next to dist/. */
 export const PAGES_DIR = fileURLToPath(new URL('../../demo', import.meta.url));
 
 /** Largest request accepted at /mcp. A guidance question is well under 1 KB. */
@@ -16,11 +16,15 @@ const MAX_BODY = 64 * 1024;
 
 const GUIDE_PATH = '/guides/button';
 
-/** The only pages served, by path. No part of a request is ever used as a file path. */
-const PAGES = new Map([
-  ['/', 'index.html'],
-  ['/setup', 'setup.html'],
-  [GUIDE_PATH, 'button.html'],
+const HTML = 'text/html; charset=utf-8';
+
+/** The only files served, by path. No part of a request is ever used as a file path. */
+const FILES = new Map([
+  ['/', { file: 'index.html', type: HTML }],
+  ['/setup', { file: 'setup.html', type: HTML }],
+  [GUIDE_PATH, { file: 'button.html', type: HTML }],
+  ['/assets/site.css', { file: 'assets/site.css', type: 'text/css; charset=utf-8' }],
+  ['/assets/copy.js', { file: 'assets/copy.js', type: 'text/javascript; charset=utf-8' }],
 ]);
 
 export interface DemoOptions {
@@ -108,16 +112,16 @@ async function handle(req: IncomingMessage, res: ServerResponse, baseUrl: string
   const { pathname } = new URL(req.url ?? '/', 'http://localhost');
   if (pathname === '/mcp') return handleMcp(req, res, baseUrl, pagesDir);
 
-  const file = PAGES.get(pathname);
+  const found = FILES.get(pathname);
   const text = { 'content-type': 'text/plain; charset=utf-8' };
-  if (!file) return void res.writeHead(404, text).end('Not found');
+  if (!found) return void res.writeHead(404, text).end('Not found');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return void res.writeHead(405, { ...text, allow: 'GET, HEAD' }).end('Method not allowed');
   }
-  const html = await readFile(path.join(pagesDir, file), 'utf8');
+  const body = await readFile(path.join(pagesDir, found.file));
   res
-    .writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' })
-    .end(html.replaceAll('{{BASE_URL}}', baseUrl));
+    .writeHead(200, { 'content-type': found.type, 'x-content-type-options': 'nosniff' })
+    .end(found.type === HTML ? body.toString('utf8').replaceAll('{{BASE_URL}}', baseUrl) : body);
 }
 
 /**

@@ -3,34 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Button – Fernhollow (fictional design system)</title>
+<title>Button – Fernhollow design system</title>
+<meta name="description" content="When to use a warning button, and how its wording communicates the consequence.">
+<meta property="og:title" content="Button – Fernhollow design system">
+<meta property="og:description" content="When to use a warning button, and how its wording communicates the consequence.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{BASE_URL}}/guides/button">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5c46'/%3E%3Cpath d='M11 25V8h11M11 16h9' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/site.css">
 <style>
-  :root { --ink: #1d2a26; --soft: #52615b; --line: #cfd8d3; --paper: #fbfcfa; --fern: #20604a; --warn: #a8281c; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.6 system-ui, sans-serif; }
-  header, main { max-width: 44rem; margin: 0 auto; padding: 1.25rem; }
-  header { border-bottom: 1px solid var(--line); color: var(--soft); font-size: .9375rem; }
-  h1 { font-size: 2.25rem; line-height: 1.15; margin: 1rem 0; }
-  h2 { font-size: 1.375rem; line-height: 1.3; margin: 2.5rem 0 .5rem; }
-  a { color: var(--fern); }
+  main > * { max-width: 44rem; }
+  h1 { margin: clamp(2.5rem, 6vw, 4.5rem) 0 1rem; }
+  h1 + p { font-size: 1.1875rem; line-height: 1.5; }
+  h2 { margin: clamp(2.5rem, 5vw, 3.5rem) 0 .875rem; font-size: clamp(1.5rem, 1.3rem + .8vw, 1.875rem); }
+  h2:target { text-decoration: underline; text-decoration-color: var(--fern); text-decoration-thickness: 3px; text-underline-offset: .25em; }
+  ul { margin: 0 0 1rem; padding-left: 1.25rem; }
+  li { margin-bottom: .375rem; }
+  .samples { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; padding: 1.75rem; border-radius: 14px; background: var(--stage); }
   .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; min-width: 32rem; }
-  th, td { text-align: left; vertical-align: top; padding: .625rem .75rem .625rem 0; border-bottom: 1px solid var(--line); }
-  .samples { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
-  .btn { padding: .5rem 1rem; border: 2px solid var(--fern); border-radius: 6px; font-weight: 600; }
-  .main { background: var(--fern); color: #fff; }
-  .plain { color: var(--fern); }
-  .warn { background: var(--warn); border-color: var(--warn); color: #fff; }
+  table { width: 100%; min-width: 36rem; border-collapse: collapse; }
+  th, td { padding: .75rem 1rem .75rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 </style>
 </head>
 <body>
-<header><a href="/">Fernhollow demo</a> · A fictional design system, written for this demo</header>
-<!-- get_design_guidance quotes this <main>. Edit the text here and its answers change. -->
-<main>
+<header class="site-header"><div class="wrap">
+  <a class="brand" href="/">Fernhollow <span>MCP demo</span></a>
+  <nav aria-label="Main">
+    <a href="/">Demo</a>
+    <a href="/guides/button" aria-current="page">Button guide</a>
+    <a href="/setup">Setup</a>
+  </nav>
+</div></header>
+<!-- get_design_guidance quotes this <main class="wrap">. Edit the text here and its answers change. -->
+<main class="wrap">
   <h1>Button</h1>
   <p>A button starts an action. Its style says how much care the action needs, and its label says what will happen.</p>
 
-  <h2>Choosing a style</h2>
+  <h2 id="styles">Choosing a style</h2>
   <div class="samples" aria-hidden="true">
     <span class="btn main">Main</span><span class="btn plain">Plain</span><span class="btn warn">Warning</span>
   </div>
@@ -40,11 +49,11 @@
     <li>Warning: an action that destroys something as soon as it is pressed and cannot be undone.</li>
   </ul>
 
-  <h2>Warning buttons in a two-step destructive action</h2>
+  <h2 id="warning-buttons">Warning buttons in a two-step destructive action</h2>
   <p>Use the warning style once, on the button that carries out the deletion. In a two-step flow that is the button in the second step.</p>
   <p>The first button only opens the confirmation step. Nothing is lost when someone presses it, so give it the plain style. If both buttons use the warning style, people cannot tell which press is final, and the warning means less when it counts.</p>
 
-  <h2>Red alone is not enough: let the wording carry the consequence</h2>
+  <h2 id="wording">Red alone is not enough: let the wording carry the consequence</h2>
   <p>Some people cannot tell the warning red from other colors, and a screen reader does not announce it. The consequence must be clear with the color removed.</p>
   <ul>
     <li>Name the action and what it affects in the final button's label: “Permanently delete account”, not “Delete” or “Yes”.</li>
@@ -52,12 +61,13 @@
     <li>Give the two steps different labels, so the first does not sound final.</li>
   </ul>
 
-  <h2>Example: deleting an account</h2>
-  <div class="scroll"><table>
+  <h2 id="example">Example: deleting an account</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Example: deleting an account"><table>
     <tr><th>Step</th><th>Style</th><th>Button label</th><th>Text before the button</th></tr>
     <tr><td>1. Account settings</td><td>Plain</td><td>Review account deletion</td><td>You will see what is removed before anything is deleted.</td></tr>
     <tr><td>2. Confirmation</td><td>Warning</td><td>Permanently delete account</td><td>This deletes your profile and saved projects. You cannot undo it.</td></tr>
   </table></div>
 </main>
+<footer class="site-footer"><div class="wrap"><p>Fernhollow is a fictional design system, made to demonstrate this MCP server.</p></div></footer>
 </body>
 </html>
