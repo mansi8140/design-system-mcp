@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask a design system – MCP demo</title>
+<meta name="description" content="Connect your AI assistant to a small fictional design system with one URL, then ask it a button question.">
+<meta property="og:title" content="Ask a design system">
+<meta property="og:description" content="Connect your AI assistant to a small fictional design system with one URL, then ask it a button question.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{BASE_URL}}/">
+<style>
+  :root { --ink: #1d2a26; --soft: #52615b; --line: #cfd8d3; --paper: #fbfcfa; --fern: #20604a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.6 system-ui, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  h1 { font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 1rem; text-wrap: balance; }
+  h2 { font-size: 1.375rem; line-height: 1.3; margin: 2.75rem 0 .5rem; }
+  a { color: var(--fern); }
+  code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9375rem; }
+  pre { margin: .5rem 0 1rem; padding: .875rem 1rem; background: #eaf0ec; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .url { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+  .url input { flex: 1 1 18rem; min-width: 0; padding: .75rem; border: 1px solid #6f7f78; border-radius: 6px; background: #fff; color: inherit; font: .9375rem ui-monospace, Menlo, Consolas, monospace; }
+  button { padding: .75rem 1.25rem; border: 0; border-radius: 6px; background: var(--fern); color: #fff; font: 600 1rem system-ui, sans-serif; cursor: pointer; }
+  button:hover { background: #17493a; }
+  :focus-visible { outline: 3px solid #d08a1d; outline-offset: 2px; }
+  [role=status] { min-height: 1.6em; margin: .25rem 0 0; color: var(--soft); }
+  blockquote { margin: .75rem 0; padding: 0 0 0 1rem; border-left: 4px solid var(--fern); font-size: 1.1875rem; }
+  li { margin-bottom: .5rem; }
+  .note { color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ask a design system, get its own answer</h1>
+  <p>Connect your AI assistant to this URL and ask about buttons. It looks the answer up in a design guide, quotes it, and links to the page.</p>
+
+  <div class="url">
+    <input id="url" readonly aria-label="MCP URL" value="{{BASE_URL}}/mcp">
+    <button id="copy" type="button">Copy MCP URL</button>
+  </div>
+  <p id="status" role="status"></p>
+
+  <h2>Connect with Claude Code</h2>
+  <ol>
+    <li>In a terminal, in any folder, run:
+      <pre>claude mcp add --transport http fernhollow-demo {{BASE_URL}}/mcp</pre></li>
+    <li>In the same folder, run <code>claude</code>, then paste the question below. If Claude asks to use <code>get_design_guidance</code>, allow it.</li>
+  </ol>
+  <p class="note">To disconnect later, run <code>claude mcp remove fernhollow-demo</code> in that folder.</p>
+
+  <h2>Try this question</h2>
+  <blockquote>Our account deletion flow has two steps. Should both Delete buttons use the warning style, and is red alone enough?</blockquote>
+  <p>Compare the answer with <a href="/guides/button">the button guide</a> it comes from.</p>
+
+  <h2>What this is</h2>
+  <p>Fernhollow is a fictional design system with one guide, for buttons on the web. The server can only read that guide. There is no account, and it doesn't ask for your files or code.</p>
+</main>
+<script>
+  const url = document.getElementById('url');
+  const status = document.getElementById('status');
+  document.getElementById('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(url.value);
+      status.textContent = 'MCP URL copied.';
+    } catch {
+      url.focus();
+      url.select();
+      status.textContent = 'Copying was blocked. The URL is selected, so you can copy it yourself.';
+    }
+  });
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ConfigSource } from './config.js';
 import { listComponents, resolveComponent } from './components/components.js';
 import { getComponentProps } from './components/props.js';
-import { getDesignGuidance } from './guidance/guidance.js';
+import { getDesignGuidance, type BundledGuidance } from './guidance/guidance.js';
 import { getDesignToken, listDesignTokens } from './tokens/tokens.js';
 
 /** Runs a lookup and turns config and lookup problems into tool errors the model can act on. */
@@ -212,6 +212,11 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
     async ({ name }) => toolResult(() => getDesignToken(name, opts)),
   );
 
+  registerGuidanceTool(server, opts);
+}
+
+/** Registers get_design_guidance on its own, for the hosted demo, which has guidance but no project. */
+export function registerGuidanceTool(server: McpServer, opts: ConfigSource | BundledGuidance): void {
   server.registerTool(
     'get_design_guidance',
     {

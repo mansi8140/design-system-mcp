@@ -1,13 +1,13 @@
 # Server source: reading order
 
 Read the files in this order. Each one only uses files listed above it, plus
-`shared/`. About 3,300 lines in all.
+`shared/`. About 3,500 lines in all.
 
 | # | File | What it does | Lines |
 |---|---|---|---|
 | 1 | [`index.ts`](index.ts) | Command line: reads the flags (`--project`, `--config`, `--tokens-url`, `--library`, `--guidance-url`), checks them, and starts the server over stdio. | 67 |
 | 2 | [`server.ts`](server.ts) | Creates the MCP server, then registers the tools and the prompt. Nothing else. | 21 |
-| 3 | [`tools.ts`](tools.ts) | The six tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 264 |
+| 3 | [`tools.ts`](tools.ts) | The six tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 269 |
 | 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags over it, and validates it. Every lookup starts here. | 214 |
 | | **Tokens** | | |
 | 5 | [`tokens/tokens.ts`](tokens/tokens.ts) | `get_design_token` and `list_design_tokens`: reads the token files or URL into one map of name → value and source. | 283 |
@@ -20,11 +20,14 @@ Read the files in this order. Each one only uses files listed above it, plus
 | 11 | [`components/storybook.ts`](components/storybook.ts) | Reads a Storybook's `index.json` for docs links. | 128 |
 | 12 | [`components/packages.ts`](components/packages.ts) | `getInstalledVersion`: finds a package in `node_modules` and reads its version. | 30 |
 | | **Guidance** | | |
-| 13 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 226 |
+| 13 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 261 |
 | 14 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 203 |
 | 15 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 78 |
 | | **Prompt** | | |
 | 16 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
+| | **Hosted demo** (not in the npm package) | | |
+| 17 | [`demo/app.ts`](demo/app.ts) | The demo's HTTP service: landing page, button guide, and `/mcp` with only `get_design_guidance`, reading the bundled guide in [`../demo`](../demo). On Vercel, [`../api/demo.js`](../api/demo.js) runs it. | 138 |
+| 18 | [`demo/index.ts`](demo/index.ts) | Reads `PORT` and `PUBLIC_BASE_URL` and starts the demo as its own server, for local use. | 34 |
 | | **Shared** | | |
 | | [`shared/errors.ts`](shared/errors.ts) | `ResolveError`: an error whose message is shown to the agent. | 2 |
 | | [`shared/fetchUrl.ts`](shared/fetchUrl.ts) | HTTPS-only fetching with a timeout, each redirect checked before it is followed, and `redactUrl` for URLs in error messages. Used for token URLs, catalogs, Storybook and guidance pages. | 161 |

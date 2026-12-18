@@ -174,6 +174,26 @@ token, catalog, Storybook and guidance URLs from a local HTTPS server, so they n
 network access. They need `openssl` on your `PATH` to create that server's
 temporary certificate.
 
+### Hosted demo
+
+A small web service lets people try `get_design_guidance` over Streamable HTTP
+without installing anything. It serves one fictional button guide, can read only
+that guide, and is not part of the npm package.
+
+```sh
+(cd server && npm ci && npm run demo)    # then open http://localhost:3000
+```
+
+The guide is [`server/demo/button.html`](server/demo/button.html); edit its text and
+the answers change.
+
+To host it on Vercel, import this repository as a new project and set **Root
+Directory** to `server`. [`server/vercel.json`](server/vercel.json) sets the rest: it
+builds the server and sends every path to one function,
+[`server/api/demo.js`](server/api/demo.js). The MCP URL and citations use the project's
+production domain, which Vercel provides in its system environment variables. Set
+`PUBLIC_BASE_URL` to an `https://` origin only to override that.
+
 ## Trademarks and third-party material
 
 Library and product names in this repository, such as Mantine, Primer, Carbon,

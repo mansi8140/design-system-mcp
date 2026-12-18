@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/demo.js": { "includeFiles": "{demo/**,package.json}" }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/demo" }]
+}

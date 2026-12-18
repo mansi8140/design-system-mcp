@@ -43,6 +43,21 @@ export interface Guidance {
   message?: string;
 }
 
+/** A guidance page this process serves itself, read directly instead of fetched from its URL. */
+export interface BundledPage extends GuidancePage {
+  /** Returns the page's HTML. Called on every request, so edits to the page apply at once. */
+  read: () => Promise<string>;
+}
+
+/** A fixed set of bundled pages, used by the hosted demo instead of a project's config. Nothing is fetched. */
+export interface BundledGuidance {
+  /** Where the pages come from, as named in error messages. */
+  name: string;
+  pages: BundledPage[];
+}
+
+type ReadablePage = GuidancePage & Partial<Pick<BundledPage, 'read'>>;
+
 interface Chunk {
   path: string[];
   text: string;
@@ -85,8 +100,9 @@ async function fetchGuidanceCatalog(url: string): Promise<GuidancePage[]> {
   return parsed.data.guidance;
 }
 
-/** The pages this project may read, and where that list came from: --guidance-url if given, else the config file. */
-async function loadPages(opts: ConfigSource): Promise<{ pages: GuidancePage[]; listedIn: string }> {
+/** The pages that may be read, and where that list came from: bundled pages, else --guidance-url, else the config file. */
+async function loadPages(opts: ConfigSource | BundledGuidance): Promise<{ pages: ReadablePage[]; listedIn: string }> {
+  if ('pages' in opts) return { pages: opts.pages, listedIn: opts.name };
   // Read even when the flag replaces its guidance, so a broken config file is reported as it is for every tool.
   const config = await loadConfig(opts);
   const catalogUrl = opts.overrides?.guidanceUrl;
@@ -100,10 +116,10 @@ async function loadPages(opts: ConfigSource): Promise<{ pages: GuidancePage[]; l
 
 /** The pages configured for exactly this component and platform. Never falls back to another platform. */
 function selectPages(
-  pages: GuidancePage[],
+  pages: ReadablePage[],
   listedIn: string,
   { component, platform }: GuidanceRequest,
-): GuidancePage[] {
+): ReadablePage[] {
   const forComponent = pages.filter((p) => key(p.component) === key(component));
   if (!forComponent.length) {
     throw new ResolveError(
@@ -141,15 +157,32 @@ function toChunks(section: PageSection, source: string): Chunk[] {
   return texts.map((text) => ({ path: section.path, text, source }));
 }
 
-async function readGuidancePage(page: GuidancePage): Promise<{ source: GuidanceSource; chunks: Chunk[] }> {
+/** A page's HTML and the URL it came from, without a #fragment. */
+async function loadHtml({ url, component, platform, read }: ReadablePage): Promise<{ body: string; finalUrl: string }> {
+  const what = `${component} guidance for ${platform}`;
+  if (!read) {
+    return fetchHttpsText(url, {
+      what,
+      key: 'the guidance url',
+      accept: 'text/html, application/xhtml+xml;q=0.9',
+      expected: 'an HTML documentation page',
+      html: 'require',
+    });
+  }
+  try {
+    const finalUrl = new URL(url);
+    finalUrl.hash = '';
+    return { body: await read(), finalUrl: finalUrl.href };
+  } catch (err) {
+    // The reason can name a path on the host, so it goes to the log and not to the caller.
+    console.error(`Could not read ${what}:`, err);
+    throw new ResolveError(`Could not read ${what}.`);
+  }
+}
+
+async function readGuidancePage(page: ReadablePage): Promise<{ source: GuidanceSource; chunks: Chunk[] }> {
   const { url } = page;
-  const { body, finalUrl } = await fetchHttpsText(url, {
-    what: `${page.component} guidance for ${page.platform}`,
-    key: 'the guidance url',
-    accept: 'text/html, application/xhtml+xml;q=0.9',
-    expected: 'an HTML documentation page',
-    html: 'require',
-  });
+  const { body, finalUrl } = await loadHtml(page);
   const { sections, hasPasswordField } = readPage(body);
   // `url` is fetched as configured; only its redacted form is returned to the client.
   const cited = redactUrl(url);
@@ -181,7 +214,7 @@ const toSection = ({ path, text, source }: Chunk, matched?: string[]): GuidanceS
 const headingsOf = (chunks: Chunk[]): string => unique(chunks.map((c) => c.path.at(-1) ?? '').filter(Boolean)).join(', ');
 
 /** Excerpts from the pages configured for one component on one platform, optionally only those matching a query. */
-export async function getDesignGuidance(request: GuidanceRequest, opts: ConfigSource): Promise<Guidance> {
+export async function getDesignGuidance(request: GuidanceRequest, opts: ConfigSource | BundledGuidance): Promise<Guidance> {
   const { pages: available, listedIn } = await loadPages(opts);
   const pages = selectPages(available, listedIn, request);
   const results = await Promise.allSettled(pages.map(readGuidancePage));

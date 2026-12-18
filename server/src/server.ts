@@ -8,7 +8,7 @@ import { registerPrompts } from './prompts.js';
 export type ServerOptions = ConfigSource;
 
 /** The published package's version; package.json sits next to dist/ both in this repo and when installed. */
-const PACKAGE_VERSION: string = JSON.parse(
+export const PACKAGE_VERSION: string = JSON.parse(
   readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
 ).version;
 

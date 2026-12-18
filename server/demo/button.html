@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Button – Fernhollow (fictional design system)</title>
+<style>
+  :root { --ink: #1d2a26; --soft: #52615b; --line: #cfd8d3; --paper: #fbfcfa; --fern: #20604a; --warn: #a8281c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.6 system-ui, sans-serif; }
+  header, main { max-width: 44rem; margin: 0 auto; padding: 1.25rem; }
+  header { border-bottom: 1px solid var(--line); color: var(--soft); font-size: .9375rem; }
+  h1 { font-size: 2.25rem; line-height: 1.15; margin: 1rem 0; }
+  h2 { font-size: 1.375rem; line-height: 1.3; margin: 2.5rem 0 .5rem; }
+  a { color: var(--fern); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 32rem; }
+  th, td { text-align: left; vertical-align: top; padding: .625rem .75rem .625rem 0; border-bottom: 1px solid var(--line); }
+  .samples { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
+  .btn { padding: .5rem 1rem; border: 2px solid var(--fern); border-radius: 6px; font-weight: 600; }
+  .main { background: var(--fern); color: #fff; }
+  .plain { color: var(--fern); }
+  .warn { background: var(--warn); border-color: var(--warn); color: #fff; }
+</style>
+</head>
+<body>
+<header><a href="/">Fernhollow demo</a> · A fictional design system, written for this demo</header>
+<!-- get_design_guidance quotes this <main>. Edit the text here and its answers change. -->
+<main>
+  <h1>Button</h1>
+  <p>A button starts an action. Its style says how much care the action needs, and its label says what will happen.</p>
+
+  <h2>Choosing a style</h2>
+  <div class="samples" aria-hidden="true">
+    <span class="btn main">Main</span><span class="btn plain">Plain</span><span class="btn warn">Warning</span>
+  </div>
+  <ul>
+    <li>Main: the one action most people came to the screen to take.</li>
+    <li>Plain: every other action, including opening a further step.</li>
+    <li>Warning: an action that destroys something as soon as it is pressed and cannot be undone.</li>
+  </ul>
+
+  <h2>Warning buttons in a two-step destructive action</h2>
+  <p>Use the warning style once, on the button that carries out the deletion. In a two-step flow that is the button in the second step.</p>
+  <p>The first button only opens the confirmation step. Nothing is lost when someone presses it, so give it the plain style. If both buttons use the warning style, people cannot tell which press is final, and the warning means less when it counts.</p>
+
+  <h2>Red alone is not enough: let the wording carry the consequence</h2>
+  <p>Some people cannot tell the warning red from other colors, and a screen reader does not announce it. The consequence must be clear with the color removed.</p>
+  <ul>
+    <li>Name the action and what it affects in the final button's label: “Permanently delete account”, not “Delete” or “Yes”.</li>
+    <li>Just before the final button, say what will be lost and that it cannot be undone.</li>
+    <li>Give the two steps different labels, so the first does not sound final.</li>
+  </ul>
+
+  <h2>Example: deleting an account</h2>
+  <div class="scroll"><table>
+    <tr><th>Step</th><th>Style</th><th>Button label</th><th>Text before the button</th></tr>
+    <tr><td>1. Account settings</td><td>Plain</td><td>Review account deletion</td><td>You will see what is removed before anything is deleted.</td></tr>
+    <tr><td>2. Confirmation</td><td>Warning</td><td>Permanently delete account</td><td>This deletes your profile and saved projects. You cannot undo it.</td></tr>
+  </table></div>
+</main>
+</body>
+</html>
