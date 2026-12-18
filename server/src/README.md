@@ -26,7 +26,7 @@ Read the files in this order. Each one only uses files listed above it, plus
 | | **Prompt** | | |
 | 16 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 112 |
 | | **Hosted demo** (not in the npm package) | | |
-| 17 | [`demo/app.ts`](demo/app.ts) | The demo's HTTP service: landing page, button guide, and `/mcp` with only `get_design_guidance`, reading the bundled guide in [`../demo`](../demo). On Vercel, [`../api/demo.js`](../api/demo.js) runs it. | 138 |
+| 17 | [`demo/app.ts`](demo/app.ts) | The demo's HTTP service: landing page, setup guide, button guide, and `/mcp` with only `get_design_guidance`, reading the bundled guide in [`../demo`](../demo). On Vercel, [`../api/demo.js`](../api/demo.js) runs it. | 144 |
 | 18 | [`demo/index.ts`](demo/index.ts) | Reads `PORT` and `PUBLIC_BASE_URL` and starts the demo as its own server, for local use. | 34 |
 | | **Shared** | | |
 | | [`shared/errors.ts`](shared/errors.ts) | `ResolveError`: an error whose message is shown to the agent. | 2 |

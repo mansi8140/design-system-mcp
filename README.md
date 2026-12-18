@@ -2,7 +2,97 @@
 
 An [MCP](https://modelcontextprotocol.io) server that tells a coding agent (such
 as Claude Code) what a project's design system really is, so the code it writes
-uses the project's real tokens and components instead of guesses:
+uses the project's real tokens and components instead of guesses.
+
+There are two ways to start:
+
+- **[Try the live demo](#try-the-live-demo)** to see how it answers, with nothing to install.
+- **[Use your own design system](#use-your-own-design-system)** to connect your project's library and guidance.
+
+## Try the live demo
+
+The demo answers questions about web buttons from Fernhollow, a fictional design
+system. There is nothing to install: open the
+[demo page](https://design-system-mcp-indol.vercel.app/), or connect a client that
+accepts a remote MCP URL to:
+
+```
+https://design-system-mcp-indol.vercel.app/mcp
+```
+
+For Claude Code, run this in any folder:
+
+```sh
+claude mcp add --transport http fernhollow-demo https://design-system-mcp-indol.vercel.app/mcp
+```
+
+Start `claude` in the same folder and run `/mcp` to check that `fernhollow-demo` is
+connected. Then ask:
+
+> Our account deletion flow has two steps. Should both Delete buttons use the warning style, and is red alone enough?
+
+The answer should link to the [Fernhollow button guide](https://design-system-mcp-indol.vercel.app/guides/button).
+
+## Use your own design system
+
+The public demo only serves Fernhollow. To use your own design system, run the
+published npm package,
+[`@mansi8140/design-system-mcp@0.1.0`](https://www.npmjs.com/package/@mansi8140/design-system-mcp/v/0.1.0),
+which reads your project: its configuration and the UI library installed in its
+`node_modules`. You need Node.js 20 or later.
+
+Put both files in your project's root folder, next to its `package.json`.
+
+**1. `.mcp.json`** starts the server. Copy it as is; if you already have this file,
+add the `design-system` entry to its `mcpServers`.
+
+```json
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@mansi8140/design-system-mcp@0.1.0"]
+    }
+  }
+}
+```
+
+**2. `design-system.json`** says what to read. This example uses Microsoft's Fluent
+library and its public button page:
+
+```json
+{
+  "library": "@fluentui/react-components",
+  "guidance": [
+    {
+      "component": "button",
+      "platform": "web",
+      "url": "https://fluent2.microsoft.design/components/web/react/core/button/usage"
+    }
+  ]
+}
+```
+
+| Replace | With |
+|---|---|
+| `library` | The npm package name of your UI library. It must already be installed in this project. |
+| `url` | Your team's button guidance page. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript. |
+
+Keep `button` and `web` for a web button page, or change them to match your page.
+
+**3. Start `claude` from that same root folder**, approve the `design-system` server
+when asked, and check the setup with:
+
+> Which Button should I import, and what does our design guidance say about using it on the web? Cite the source.
+
+The answer should give the import from your library, the version installed in your
+project, and a link to your guidance page.
+
+For design tokens, Storybook links, named intents, several libraries
+or a shared guidance list, see the [configuration reference](docs/reference.md#configuration).
+
+## What it can look up
 
 - **Design tokens** from local files or an HTTPS URL, in W3C design-token JSON or
   a Markdown design guide (DESIGN.md). Each value comes back with the file or
@@ -18,21 +108,15 @@ uses the project's real tokens and components instead of guesses:
 The server only reads: config, token files and URLs, guidance pages, and the project's
 `node_modules`. It never edits files or runs the UI library's code.
 
-> **Not on npm yet.** The intended way to install the server is the npm package
-> `@mansi8140/design-system-mcp`, started with `npx`. That package has not been
-> published, so `npx @mansi8140/design-system-mcp` does not work yet. Until it
-> is, build the server from a clone of this repository, as the quick start below
-> does.
+## Run the example from a clone
 
-## What you need
+To work on the server, or to try it with the example app in this repository, you need:
 
 - **Node.js 20.19+ or 22.12+** and npm. The server alone needs Node 20; the
   example app's Vite build needs the newer versions.
 - **Git**, and read access to this repository.
-- **Claude Code** to follow the quick start. Any MCP client that can launch a
+- **Claude Code** to follow these steps. Any MCP client that can launch a
   stdio server works the same way.
-
-## Quick start
 
 Clone the repo, build the server, and install the example app's dependencies:
 
@@ -85,63 +169,9 @@ time of writing) and `"source": "library @mantine/core"`.
 Run `/mcp` in Claude Code to see the server's status and tools. To check
 everything without Claude, run the end-to-end tests: `(cd server && npm test)`.
 
-## Use it in your own project
-
-**With npm (intended; not published yet).** Once `@mansi8140/design-system-mcp`
-is on npm, add this to the `.mcp.json` at the root of **your** project and replace
-the two placeholders:
-
-```json
-{
-  "mcpServers": {
-    "design-system": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@mansi8140/design-system-mcp@0.1.0",
-        "--tokens-url", "<YOUR_TOKEN_URL>",
-        "--library", "<YOUR_UI_PACKAGE>"
-      ]
-    }
-  }
-}
-```
-
-**From a clone (works today).** Until the package is published, use the server
-you built in the quick start instead, replacing the path with where you cloned
-this repo:
-
-```json
-{
-  "mcpServers": {
-    "design-system": {
-      "type": "stdio",
-      "command": "node",
-      "args": [
-        "/absolute/path/to/design-system-mcp/server/dist/index.js",
-        "--tokens-url", "<YOUR_TOKEN_URL>",
-        "--library", "<YOUR_UI_PACKAGE>"
-      ]
-    }
-  }
-}
-```
-
-| Placeholder | Replace with | Example |
-|---|---|---|
-| `<YOUR_TOKEN_URL>` | An HTTPS URL that returns your design tokens as W3C design-token JSON or a Markdown design guide. It must return the raw file, not a documentation page. | `https://raw.githubusercontent.com/<org>/<repo>/main/design-guide.md` |
-| `<YOUR_UI_PACKAGE>` | The npm package of the UI library **installed in your project** (`npm install` it first). | `@mantine/core` |
-
-Use either flag alone, or both. Start `claude` from your project's root: the
-server looks for your UI package in that folder's `node_modules` (add
-`"--project", "<dir>"` to use another folder). The token source and the UI library
-are separate inputs: the server reports both, but does not apply your tokens to
-the library's theme; your app does that.
-
-For local token files, guidance pages, a Storybook link, a shared component
-catalog, or your own intent names, add a `design-system.json` to your project; see the
-[configuration reference](docs/reference.md#configuration).
+To use your own build in another project, set `"command": "node"` and
+`"args": ["/absolute/path/to/design-system-mcp/server/dist/index.js"]` in that
+project's `.mcp.json`.
 
 ## Documentation
 
@@ -150,7 +180,7 @@ catalog, or your own intent names, add a `design-system.json` to your project; s
 | [How the server works](docs/architecture.md) | Follow a token and a component lookup through the code, and see who does what in a Figma review |
 | [Reference](docs/reference.md) | Look up every tool's input and output, the review prompt, flags, `design-system.json`, token formats and component sources |
 | [Example: reviewing an account deletion flow with GOV.UK guidance](docs/examples/govuk-account-deletion.md) | See how guidance from `get_design_guidance` led to one approved button change, and what a follow-up review confirmed |
-| [`server/README.md`](server/README.md) | Read the npm package's page: it is shown on npm once the package is published, and describes the `npx` setup |
+| [`server/README.md`](server/README.md) | Read the npm package's page: setup with `npx`, options and tools |
 
 ## Repository layout
 

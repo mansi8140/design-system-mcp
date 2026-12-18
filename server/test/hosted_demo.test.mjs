@@ -158,6 +158,21 @@ test('on Vercel, citations use the production domain, whether or not Vercel has 
   }
 });
 
+test('the setup guide is linked from the landing page and shows the same files as the README', async () => {
+  assert.match(await (await fetch(demo.url)).text(), /<a href="\/setup">Use your own design system<\/a>/);
+  const page = await fetch(`${demo.url}/setup`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(!html.includes('{{'));
+
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const own = /## Use your own design system\n[^]*?(?=\n## )/.exec(readme)[0];
+  const documented = [...own.matchAll(/```json\n([^]*?)\n```/g)].map((m) => m[1]);
+  const shown = ['mcp-json', 'design-system-json'].map((id) => new RegExp(`<pre id="${id}">([^]*?)</pre>`).exec(html)[1]);
+  assert.deepEqual(shown, documented);
+  shown.forEach((text) => JSON.parse(text));
+});
+
 test('a missing or unusable public address stops the service at startup', () => {
   for (const env of [
     { NODE_ENV: 'production' },

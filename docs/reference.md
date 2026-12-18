@@ -343,8 +343,8 @@ design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>]
                   [--guidance-url <https-url>]
 ```
 
-From a clone of this repo, run it as `node server/dist/index.js …`; once
-published, as `npx -y @mansi8140/design-system-mcp@0.1.0 …`. An invalid flag (a
+From a clone of this repo, run it as `node server/dist/index.js …`; from
+npm, as `npx -y @mansi8140/design-system-mcp@0.1.0 …`. An invalid flag (a
 non-HTTPS URL, or something that is not an npm package name) stops the server at
 startup with exit code 2 and a message naming the flag. `--help` prints the
 usage.

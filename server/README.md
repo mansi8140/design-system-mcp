@@ -10,15 +10,47 @@ An MCP server that tells coding agents what a project's design system really is:
 - **Design guidance** quoted from your own documentation pages, per component and
   platform, with the section heading and URL it came from.
 
-Requires Node.js 20 or later.
+There are two ways to start:
 
-## Use it in Claude Code
+- **[Try the live demo](#try-the-live-demo)** to see how it answers, with nothing to install.
+- **[Use your own design system](#use-your-own-design-system)** to connect your project's library and guidance.
 
-**Available after publication:** the `npx` command below works once
-`@mansi8140/design-system-mcp` is published to npm. It has not been published yet.
+## Try the live demo
 
-Add this to the `.mcp.json` at the root of your project, replace the two
-placeholders, and start `claude` from that folder:
+The demo answers questions about web buttons from Fernhollow, a fictional design
+system. There is nothing to install: open the
+[demo page](https://design-system-mcp-indol.vercel.app/), or connect a client that
+accepts a remote MCP URL to:
+
+```
+https://design-system-mcp-indol.vercel.app/mcp
+```
+
+For Claude Code, run this in any folder:
+
+```sh
+claude mcp add --transport http fernhollow-demo https://design-system-mcp-indol.vercel.app/mcp
+```
+
+Start `claude` in the same folder and run `/mcp` to check that `fernhollow-demo` is
+connected. Then ask:
+
+> Our account deletion flow has two steps. Should both Delete buttons use the warning style, and is red alone enough?
+
+The answer should link to the [Fernhollow button guide](https://design-system-mcp-indol.vercel.app/guides/button).
+
+## Use your own design system
+
+The public demo only serves Fernhollow. To use your own design system, run the
+published npm package,
+[`@mansi8140/design-system-mcp@0.1.0`](https://www.npmjs.com/package/@mansi8140/design-system-mcp/v/0.1.0),
+which reads your project: its configuration and the UI library installed in its
+`node_modules`. You need Node.js 20 or later.
+
+Put both files in your project's root folder, next to its `package.json`.
+
+**1. `.mcp.json`** starts the server. Copy it as is; if you already have this file,
+add the `design-system` entry to its `mcpServers`.
 
 ```json
 {
@@ -26,30 +58,49 @@ placeholders, and start `claude` from that folder:
     "design-system": {
       "type": "stdio",
       "command": "npx",
-      "args": [
-        "-y",
-        "@mansi8140/design-system-mcp@0.1.0",
-        "--tokens-url", "<YOUR_TOKEN_URL>",
-        "--library", "<YOUR_UI_PACKAGE>"
-      ]
+      "args": ["-y", "@mansi8140/design-system-mcp@0.1.0"]
     }
   }
 }
 ```
 
-| Placeholder | Replace with | Example |
-|---|---|---|
-| `<YOUR_TOKEN_URL>` | An HTTPS URL that returns your design tokens as W3C design-token JSON or a Markdown design guide (DESIGN.md). It must return the raw file, not a documentation page. | `https://raw.githubusercontent.com/<org>/<repo>/main/design-guide.md` |
-| `<YOUR_UI_PACKAGE>` | The npm package of the UI library **installed in your project** (`npm install` it first). Versions come from your `node_modules`. | `@mantine/core` |
+**2. `design-system.json`** says what to read. This example uses Microsoft's Fluent
+library and its public button page:
 
-Use either flag alone, or both. The token source and the UI library are separate
-inputs: the server reports both, but does not apply your tokens to the library's
-theme.
+```json
+{
+  "library": "@fluentui/react-components",
+  "guidance": [
+    {
+      "component": "button",
+      "platform": "web",
+      "url": "https://fluent2.microsoft.design/components/web/react/core/button/usage"
+    }
+  ]
+}
+```
 
-## Try it with a local design guide
+| Replace | With |
+|---|---|
+| `library` | The npm package name of your UI library. It must already be installed in this project. |
+| `url` | Your team's button guidance page. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript. |
 
-To try the server before publishing a token URL, save a guide next to your
-`package.json` as `design-guide.md`:
+Keep `button` and `web` for a web button page, or change them to match your page.
+
+**3. Start `claude` from that same root folder**, approve the `design-system` server
+when asked, and check the setup with:
+
+> Which Button should I import, and what does our design guidance say about using it on the web? Cite the source.
+
+The answer should give the import from your library, the version installed in your
+project, and a link to your guidance page.
+
+For other sources and flags, see [Options](#options).
+
+## Add design tokens
+
+Tokens can come from a local file or a URL. To try a local design guide, save this next
+to your `package.json` as `design-guide.md`:
 
 ```markdown
 ---
@@ -66,19 +117,8 @@ spacing:
 - **Primary** (`{colors.primary}` — #2b6cb0): the color of primary buttons and links.
 ```
 
-Then add a `design-system.json` beside it that names the guide and your installed
-UI package:
-
-```json
-{
-  "tokens": { "files": ["design-guide.md"] },
-  "library": "@mantine/core"
-}
-```
-
-and use the `.mcp.json` entry above without the two flags (`"args": ["-y",
-"@mansi8140/design-system-mcp@0.1.0"]`, available after publication). Ask Claude to look up the design token
-`colors.primary`; `get_design_token` returns:
+Then add `"tokens": { "files": ["design-guide.md"] }` to your `design-system.json`, and
+ask Claude to look up the design token `colors.primary`; `get_design_token` returns:
 
 ```json
 {
@@ -90,9 +130,9 @@ and use the `.mcp.json` entry above without the two flags (`"args": ["-y",
 }
 ```
 
-and `resolve_component` for `Button` returns `import { Button } from '@mantine/core';`
-with the version installed in your `node_modules`. The values in this guide are
-fictional.
+The values in this guide are fictional. For a URL, use `"tokens": { "url": "https://..." }`
+instead. It must return the raw file, not a documentation page. The server reports your
+tokens and your library separately; it does not apply the tokens to the library's theme.
 
 ## Options
 
@@ -178,7 +218,7 @@ itself only answers tool calls.
 
 ## Trademarks
 
-Library and product names used here, such as Mantine, Primer and Storybook, only
+Library and product names used here, such as Fluent, Primer and Storybook, only
 show which packages and formats the server works with. They belong to their
 owners, who are not affiliated with this project and do not endorse it.
 

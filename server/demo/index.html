@@ -25,6 +25,9 @@
   button:hover { background: #17493a; }
   :focus-visible { outline: 3px solid #d08a1d; outline-offset: 2px; }
   [role=status] { min-height: 1.6em; margin: .25rem 0 0; color: var(--soft); }
+  .own { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 1rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  .own a { padding: .625rem 1.125rem; border: 2px solid var(--fern); border-radius: 6px; font-weight: 600; text-decoration: none; }
+  .own a:hover { background: #eaf0ec; }
   blockquote { margin: .75rem 0; padding: 0 0 0 1rem; border-left: 4px solid var(--fern); font-size: 1.1875rem; }
   li { margin-bottom: .5rem; }
   .note { color: var(--soft); }
@@ -40,6 +43,7 @@
     <button id="copy" type="button">Copy MCP URL</button>
   </div>
   <p id="status" role="status"></p>
+  <p class="own">This URL serves a fictional example. <a href="/setup">Use your own design system</a></p>
 
   <h2>Connect with Claude Code</h2>
   <ol>
@@ -54,7 +58,7 @@
   <p>Compare the answer with <a href="/guides/button">the button guide</a> it comes from.</p>
 
   <h2>What this is</h2>
-  <p>Fernhollow is a fictional design system with one guide, for buttons on the web. The server can only read that guide. There is no account, and it doesn't ask for your files or code.</p>
+  <p>Fernhollow is a fictional design system with one guide, for buttons on the web. The server can only read that guide, so giving it a link to your own docs won't change its answers. There is no account, and it doesn't ask for your files or code.</p>
 </main>
 <script>
   const url = document.getElementById('url');

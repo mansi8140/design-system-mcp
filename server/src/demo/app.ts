@@ -8,13 +8,20 @@ import type { BundledGuidance } from '../guidance/guidance.js';
 import { PACKAGE_VERSION } from '../server.js';
 import { registerGuidanceTool } from '../tools.js';
 
-/** The landing page and the button guide. Sits next to dist/. */
+/** The demo's web pages. Sits next to dist/. */
 export const PAGES_DIR = fileURLToPath(new URL('../../demo', import.meta.url));
 
 /** Largest request accepted at /mcp. A guidance question is well under 1 KB. */
 const MAX_BODY = 64 * 1024;
 
 const GUIDE_PATH = '/guides/button';
+
+/** The only pages served, by path. No part of a request is ever used as a file path. */
+const PAGES = new Map([
+  ['/', 'index.html'],
+  ['/setup', 'setup.html'],
+  [GUIDE_PATH, 'button.html'],
+]);
 
 export interface DemoOptions {
   /** Public origin of the service, without a trailing slash. Used for the MCP URL and for citations. */
@@ -101,8 +108,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, baseUrl: string
   const { pathname } = new URL(req.url ?? '/', 'http://localhost');
   if (pathname === '/mcp') return handleMcp(req, res, baseUrl, pagesDir);
 
-  // Fixed files only: no part of the request is used as a file path.
-  const file = pathname === '/' ? 'index.html' : pathname === GUIDE_PATH ? 'button.html' : null;
+  const file = PAGES.get(pathname);
   const text = { 'content-type': 'text/plain; charset=utf-8' };
   if (!file) return void res.writeHead(404, text).end('Not found');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -126,7 +132,7 @@ export function publicOrigin(raw: string, name: string): string {
   return url.origin;
 }
 
-/** The hosted demo: landing page at /, button guide at /guides/button, MCP endpoint at /mcp. */
+/** The hosted demo: landing page at /, setup guide at /setup, button guide at /guides/button, MCP endpoint at /mcp. */
 export function createDemoHandler({ baseUrl, pagesDir = PAGES_DIR }: DemoOptions): RequestListener {
   return (req, res) => {
     handle(req, res, baseUrl(), pagesDir).catch((err) => {
