@@ -16,6 +16,10 @@ UI library's code.
  You ◀─answer── Coding agent ◀──────────── JSON result ────────────┘
 ```
 
+The hosted demo runs the same tools over HTTP, with its projects' settings and
+sources bundled instead of read from your disk; see
+[Hosted projects](hosted-projects.md).
+
 ## Reading order
 
 Each file is short; reading them in this order follows a request from start to finish. [`server/src/README.md`](../server/src/README.md) lists every source file in the same order, with its size.

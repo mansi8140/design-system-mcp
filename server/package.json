@@ -32,9 +32,10 @@
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc",
     "start": "node dist/index.js",
-    "demo": "npm run build && npm run start:demo",
+    "build:demo": "npm run build && node dist/demo/prepare.js",
+    "demo": "npm run build:demo && npm run start:demo",
     "start:demo": "node dist/demo/index.js",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build:demo && node --test test/*.test.mjs",
     "prepack": "npm run build",
     "prepublishOnly": "npm test"
   },

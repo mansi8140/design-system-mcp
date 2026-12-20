@@ -1,0 +1,8 @@
+{
+  "name": "@fernhollow/booking-ui",
+  "version": "1.0.0",
+  "description": "Bundled fixture for the Fernhollow demo. Fictional, declarations only, not published on npm.",
+  "private": true,
+  "license": "MIT",
+  "types": "index.d.ts"
+}

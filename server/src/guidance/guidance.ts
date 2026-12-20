@@ -105,6 +105,10 @@ async function loadPages(opts: ConfigSource | BundledGuidance): Promise<{ pages:
   if ('pages' in opts) return { pages: opts.pages, listedIn: opts.name };
   // Read even when the flag replaces its guidance, so a broken config file is reported as it is for every tool.
   const config = await loadConfig(opts);
+  const { hosted } = opts;
+  if (hosted) {
+    return { pages: (config.guidance ?? []).map((p) => ({ ...p, read: () => hosted.read(p.url) })), listedIn: hosted.name };
+  }
   const catalogUrl = opts.overrides?.guidanceUrl;
   if (catalogUrl !== undefined) return { pages: await fetchGuidanceCatalog(catalogUrl), listedIn: redactUrl(catalogUrl) };
   if (config.guidance) return { pages: config.guidance, listedIn: opts.configPath };

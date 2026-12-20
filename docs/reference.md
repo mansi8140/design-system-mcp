@@ -65,6 +65,8 @@ Use it to discover token names, then read a value with `get_design_token`.
 
 Input: a design intent, `{ "intent": "primary-action" }`, or a component name
 from the configured library, `{ "intent": "Button" }` (looked up as `button`).
+When several libraries export the name, add `package` to choose one:
+`{ "intent": "Button", "package": "@acme/ui" }`.
 
 ```json
 {
@@ -141,7 +143,8 @@ that is not installed). If nothing is configured (for example only a token URL),
 
 Input: the same intent or component name as `resolve_component`, and optionally
 the props to ask about:
-`{ "intent": "Button", "props": ["appearance", "disabled", "type"] }`.
+`{ "intent": "Button", "props": ["appearance", "disabled", "type"] }`. `package` works as
+it does there.
 Without `props`, every prop the reader can read is listed.
 
 For the Fluent Button in `examples/fluent` (descriptions shortened). The two
@@ -521,7 +524,7 @@ found by reading the package's TypeScript declarations (`.d.ts`) in
 (hooks, functions, constants, enums, React contexts and types) are left out.
 Libraries without type declarations need a catalog or inline mapping instead.
 For several libraries, give a list: `"library": ["@acme/ui", "@acme/charts"]`;
-the first one listed wins a name clash. Results are cached per installed
+the first one listed wins a name clash unless the call names a `package`. Results are cached per installed
 version, so installing another version is picked up on the next call.
 
 ### Storybook docs links

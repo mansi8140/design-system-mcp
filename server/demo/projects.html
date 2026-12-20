@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try two projects – Fernhollow MCP demo</title>
+<meta name="description" content="One shared design system, two projects on different component versions. Connect each with one URL.">
+<meta property="og:title" content="Try two projects – Fernhollow MCP demo">
+<meta property="og:description" content="One shared design system, two projects on different component versions. Connect each with one URL.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{BASE_URL}}/projects">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5c46'/%3E%3Cpath d='M11 25V8h11M11 16h9' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .hero { max-width: 46rem; padding-top: clamp(2.5rem, 6vw, 4.5rem); }
+  h1 { font-size: clamp(2.25rem, 1.5rem + 2.8vw, 3.5rem); }
+  .lede { margin: 1rem 0 0; font-size: 1.1875rem; line-height: 1.5; }
+  section { margin-top: clamp(3rem, 7vw, 4.5rem); }
+  section > h2 { margin-bottom: .75rem; }
+  section > p, .meaning { max-width: 45rem; }
+  .projects { display: grid; gap: 2.5rem; margin-top: 1.75rem; }
+  .projects > * { min-width: 0; }
+  .project h3 { margin-bottom: .375rem; font-size: 1.375rem; }
+  .where { display: block; color: var(--soft); font-size: .9375rem; line-height: 1.4; }
+  .scroller { overflow-x: auto; }
+  .scroller:focus-visible { outline-offset: -3px; }
+  .scroller pre { width: max-content; min-width: 100%; font-size: .8125rem; overflow: visible; }
+  .question { margin-top: 2rem; }
+  .question .ask { margin: 0; padding: 1rem 1.125rem; font-size: 1.125rem; font-weight: 500; line-height: 1.45; }
+  .answers { display: grid; gap: 1rem 2.5rem; margin: 0; }
+  .answers dt { font-weight: 700; }
+  .answers dd { margin: 0; }
+  .meaning dt { font-weight: 700; }
+  .meaning dd { margin: 0 0 1rem; }
+  @media (min-width: 58rem) { .projects, .answers.two { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header class="site-header"><div class="wrap">
+  <a class="brand" href="/">Fernhollow <span>MCP demo</span></a>
+  <nav aria-label="Main">
+    <a href="/">Demo</a>
+    <a href="/projects" aria-current="page">Two projects</a>
+    <a href="/guides/button">Button guide</a>
+    <a href="/setup">Setup</a>
+  </nav>
+</div></header>
+<main class="wrap">
+  <div class="hero">
+    <h1>Try two projects</h1>
+    <p class="lede">Booking and Check-in share one set of guidance and tokens, but use different versions of the same component library. Connect to either with one URL. There is nothing to install and no account to create.</p>
+  </div>
+
+  <section aria-labelledby="connect">
+    <h2 id="connect">1. Connect a project</h2>
+    <p>Choose the option for your client. Clients name the URL setting differently: Windsurf reads <code>serverUrl</code>, and others use another key, so check your client's documentation before reusing the JSON. If you already have an <code>mcp_config.json</code>, add only the inner entry to its <code>mcpServers</code>.</p>
+    <div class="projects">
+    <article class="project" aria-labelledby="booking">
+      <h3 id="booking">Booking</h3>
+      <p>Newer Primer React, plus a small library made for this demo.</p>
+      <div class="code copy-group">
+        <div class="bar"><span><strong>Windsurf</strong><span class="where">mcp_config.json, <code>serverUrl</code> format</span></span><span role="status"></span><button class="btn main" type="button" data-copy="booking-config" aria-label="Copy MCP config for Booking">Copy MCP config</button></div>
+        <div class="scroller" tabindex="0" role="region" aria-label="Booking config for Windsurf"><pre id="booking-config">{
+  "mcpServers": {
+    "booking-design": {
+      "serverUrl": "{{BASE_URL}}/projects/booking/mcp"
+    }
+  }
+}</pre></div>
+      </div>
+      <div class="code copy-group">
+        <div class="bar"><span><strong>Claude Code</strong><span class="where">Run in a terminal, then start <code>claude</code> in the same folder</span></span><span role="status"></span><button class="btn plain" type="button" data-copy="booking-command" aria-label="Copy Claude Code command for Booking">Copy command</button></div>
+        <pre class="command" id="booking-command">claude mcp add --transport http booking-design {{BASE_URL}}/projects/booking/mcp</pre>
+      </div>
+      <div class="code copy-group">
+        <div class="bar"><span><strong>Other clients</strong><span class="where">Paste where the client asks for a remote MCP URL</span></span><span role="status"></span><button class="btn plain" type="button" data-copy="booking-url" aria-label="Copy MCP URL for Booking">Copy MCP URL</button></div>
+        <pre class="command" id="booking-url">{{BASE_URL}}/projects/booking/mcp</pre>
+      </div>
+    </article>
+    <article class="project" aria-labelledby="check-in">
+      <h3 id="check-in">Check-in</h3>
+      <p>Older Primer React, and no library of its own.</p>
+      <div class="code copy-group">
+        <div class="bar"><span><strong>Windsurf</strong><span class="where">mcp_config.json, <code>serverUrl</code> format</span></span><span role="status"></span><button class="btn main" type="button" data-copy="check-in-config" aria-label="Copy MCP config for Check-in">Copy MCP config</button></div>
+        <div class="scroller" tabindex="0" role="region" aria-label="Check-in config for Windsurf"><pre id="check-in-config">{
+  "mcpServers": {
+    "check-in-design": {
+      "serverUrl": "{{BASE_URL}}/projects/check-in/mcp"
+    }
+  }
+}</pre></div>
+      </div>
+      <div class="code copy-group">
+        <div class="bar"><span><strong>Claude Code</strong><span class="where">Run in a terminal, then start <code>claude</code> in the same folder</span></span><span role="status"></span><button class="btn plain" type="button" data-copy="check-in-command" aria-label="Copy Claude Code command for Check-in">Copy command</button></div>
+        <pre class="command" id="check-in-command">claude mcp add --transport http check-in-design {{BASE_URL}}/projects/check-in/mcp</pre>
+      </div>
+      <div class="code copy-group">
+        <div class="bar"><span><strong>Other clients</strong><span class="where">Paste where the client asks for a remote MCP URL</span></span><span role="status"></span><button class="btn plain" type="button" data-copy="check-in-url" aria-label="Copy MCP URL for Check-in">Copy MCP URL</button></div>
+        <pre class="command" id="check-in-url">{{BASE_URL}}/projects/check-in/mcp</pre>
+      </div>
+    </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="ask">
+    <h2 id="ask">2. Ask both projects</h2>
+    <p>Paste each question with both projects connected, or ask them one at a time.</p>
+
+    <div class="question">
+      <div class="code copy-group">
+        <div class="bar"><strong>Same answer</strong><span role="status"></span><button class="btn plain" type="button" data-copy="question-shared" aria-label="Copy the shared question">Copy question</button></div>
+        <p class="ask" id="question-shared">What is our color.action.warning token, and which button in a two-step delete flow should use the warning style? Cite the sources.</p>
+      </div>
+      <dl class="answers">
+        <div><dt>Booking and Check-in</dt><dd><code>#a8281c</code>, from <a href="/tokens.json">the shared tokens</a>. Use the warning style once, on the button that carries out the deletion, from <a href="/guides/button">the button guide</a>.</dd></div>
+      </dl>
+    </div>
+
+    <div class="question">
+      <div class="code copy-group">
+        <div class="bar"><strong>Different answers</strong><span role="status"></span><button class="btn plain" type="button" data-copy="question-props" aria-label="Copy the component question">Copy question</button></div>
+        <p class="ask" id="question-props">Does our Button accept variant="link"? Give the package version and the declaration file you checked.</p>
+      </div>
+      <dl class="answers two">
+        <div><dt>Booking</dt><dd id="answer-booking">Yes. <code>@primer/react</code> 37.31.0 accepts <code>default</code>, <code>primary</code>, <code>invisible</code>, <code>danger</code> and <code>link</code>.</dd></div>
+        <div><dt>Check-in</dt><dd id="answer-check-in">No. <code>@primer/react</code> 36.27.0 accepts only <code>default</code>, <code>primary</code>, <code>invisible</code> and <code>danger</code>.</dd></div>
+      </dl>
+    </div>
+    <p class="soft" style="margin-top: 1.5rem">We wrote these expected answers from the server's results. Your assistant will word them its own way.</p>
+  </section>
+
+  <section aria-labelledby="config">
+    <h2 id="config">What the team lead edits</h2>
+    <p>This file in Git is the whole setup, and it is what this site was built from. The shared sources are written once. Each project adds only its libraries and their exact versions.</p>
+    <div class="code">
+      <div class="bar"><strong>design-system.config.json</strong></div>
+      <div class="scroller" tabindex="0" role="region" aria-label="design-system.config.json contents"><pre id="projects-config">{{PROJECTS_CONFIG}}</pre></div>
+    </div>
+    <dl class="meaning">
+      <dt><code>guidanceUrl</code></dt>
+      <dd>One documentation page, for the component and platform named beside it.</dd>
+      <dt><code>tokensUrl</code></dt>
+      <dd>A token file that programs can read, not a page about tokens.</dd>
+      <dt><code>version</code></dt>
+      <dd>The version the team has chosen for the project. The server calls it “project-configured”, because it cannot see what is installed on a developer's computer.</dd>
+    </dl>
+    <p>This public demo reads only the sources bundled with it. It cannot read your team's documents or packages. For those, <a href="/setup">set it up in your own project</a>.</p>
+  </section>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Fernhollow, its projects and <code>@fernhollow/booking-ui</code> are fictional, made to demonstrate this MCP server. Primer React is a real library by GitHub, used here under the MIT License. GitHub is not affiliated with this demo.</p></div></footer>
+<script src="/assets/copy.js" defer></script>
+</body>
+</html>

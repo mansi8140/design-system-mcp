@@ -1,0 +1,34 @@
+{
+  "guidance": [
+    {
+      "component": "button",
+      "platform": "web",
+      "guidanceUrl": "/guides/button"
+    }
+  ],
+  "tokensUrl": "/tokens.json",
+  "projects": {
+    "booking": {
+      "displayName": "Booking",
+      "componentLibraries": [
+        {
+          "package": "@primer/react",
+          "version": "37.31.0"
+        },
+        {
+          "package": "@fernhollow/booking-ui",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "check-in": {
+      "displayName": "Check-in",
+      "componentLibraries": [
+        {
+          "package": "@primer/react",
+          "version": "36.27.0"
+        }
+      ]
+    }
+  }
+}

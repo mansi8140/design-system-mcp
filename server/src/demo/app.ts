@@ -6,15 +6,19 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { BundledGuidance } from '../guidance/guidance.js';
 import { PACKAGE_VERSION } from '../server.js';
-import { registerGuidanceTool } from '../tools.js';
+import { registerGuidanceTool, registerTools } from '../tools.js';
+import { BUNDLED_SOURCES, loadProjectsConfig, NotPreparedError, PROJECTS_CONFIG, PROJECTS_DIR, projectSource } from './projects.js';
 
 /** The demo's web pages and their assets. Sits next to dist/. */
 export const PAGES_DIR = fileURLToPath(new URL('../../demo', import.meta.url));
 
-/** Largest request accepted at /mcp. A guidance question is well under 1 KB. */
+/** Largest request accepted at an MCP endpoint. A question is well under 1 KB. */
 const MAX_BODY = 64 * 1024;
 
 const GUIDE_PATH = '/guides/button';
+
+/** A project's endpoint. The id is only compared with the ids in the config. */
+const PROJECT_MCP = /^\/projects\/([^/]+)\/mcp$/;
 
 const HTML = 'text/html; charset=utf-8';
 
@@ -22,7 +26,9 @@ const HTML = 'text/html; charset=utf-8';
 const FILES = new Map([
   ['/', { file: 'index.html', type: HTML }],
   ['/setup', { file: 'setup.html', type: HTML }],
-  [GUIDE_PATH, { file: 'button.html', type: HTML }],
+  ['/projects', { file: 'projects.html', type: HTML }],
+  ...[...BUNDLED_SOURCES.guidance].map(([url, file]) => [url, { file, type: HTML }] as const),
+  ...[...BUNDLED_SOURCES.tokens].map(([url, file]) => [url, { file, type: 'application/json; charset=utf-8' }] as const),
   ['/assets/site.css', { file: 'assets/site.css', type: 'text/css; charset=utf-8' }],
   ['/assets/copy.js', { file: 'assets/copy.js', type: 'text/javascript; charset=utf-8' }],
 ]);
@@ -30,11 +36,20 @@ const FILES = new Map([
 export interface DemoOptions {
   /** Public origin of the service, without a trailing slash. Used for the MCP URL and for citations. */
   baseUrl: () => string;
+  /** The pages, the projects' config and its sources. */
   pagesDir?: string;
+  /** The projects' declarations, as prepare.ts wrote them. */
+  projectsDir?: string;
+}
+
+interface Site {
+  baseUrl: string;
+  pagesDir: string;
+  projectsDir: string;
 }
 
 /** An MCP server with one tool, get_design_guidance, that can only read the demo's own guide. */
-function createDemoMcpServer(baseUrl: string, pagesDir: string): McpServer {
+function createDemoMcpServer({ baseUrl, pagesDir }: Site): McpServer {
   const guidance: BundledGuidance = {
     name: 'the Fernhollow demo',
     pages: [
@@ -56,6 +71,28 @@ function createDemoMcpServer(baseUrl: string, pagesDir: string): McpServer {
     },
   );
   registerGuidanceTool(server, guidance);
+  return server;
+}
+
+/** An MCP server for one project in the config: the regular tools, with that project's sources */
+async function createProjectMcpServer(id: string, site: Site): Promise<McpServer | { unknown: string[] }> {
+  const config = await loadProjectsConfig(site.pagesDir);
+  if (!Object.hasOwn(config.projects, id)) return { unknown: Object.keys(config.projects) };
+  const source = await projectSource(config, id, { ...site, demoDir: site.pagesDir });
+  const { displayName, componentLibraries } = config.projects[id];
+  const server = new McpServer(
+    { name: `${id}-design`, title: `${displayName} design system (demo)`, version: PACKAGE_VERSION },
+    {
+      instructions:
+        `The design system of ${displayName}, a fictional project in the Fernhollow demo. Its component libraries are ` +
+        `${componentLibraries.map((l) => `${l.package} ${l.version}`).join(' and ')}. These versions are set in the ` +
+        "project's config; say so when you report one. Guidance and tokens are shared with the demo's other projects, but " +
+        'components and props are not: answer component questions from this server only for this project. ' +
+        `Guidance is available for: ${config.guidance.map((g) => `${g.component} on ${g.platform}`).join(', ')}. ` +
+        'Cite the source of each answer.',
+    },
+  );
+  registerTools(server, source);
   return server;
 }
 
@@ -97,20 +134,46 @@ function sendRpcError(res: ServerResponse, status: number, message: string, head
 }
 
 /** Stateless: every POST gets its own server and a plain JSON answer, so restarts and extra instances lose nothing. */
-async function handleMcp(req: IncomingMessage, res: ServerResponse, baseUrl: string, pagesDir: string): Promise<void> {
+async function handleMcp(req: IncomingMessage, res: ServerResponse, server: McpServer): Promise<void> {
   if (req.method !== 'POST') return sendRpcError(res, 405, 'Method not allowed. Use POST.', { allow: 'POST' });
   const parsed = await readJson(req);
   if (!('body' in parsed)) return sendRpcError(res, parsed.status, parsed.message, { connection: 'close' });
-  const server = createDemoMcpServer(baseUrl, pagesDir);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => void server.close());
   await server.connect(transport);
   await transport.handleRequest(req, res, parsed.body);
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse, baseUrl: string, pagesDir: string): Promise<void> {
+async function handleProjectMcp(req: IncomingMessage, res: ServerResponse, id: string, site: Site): Promise<void> {
+  let server;
+  try {
+    server = await createProjectMcpServer(id, site);
+  } catch (err) {
+    if (!(err instanceof NotPreparedError)) throw err;
+    console.error(err.message);
+    return sendRpcError(res, 503, err.message);
+  }
+  if ('unknown' in server) {
+    return sendRpcError(res, 404, `Unknown project "${id}". Projects in this demo: ${server.unknown.join(', ')}.`);
+  }
+  return handleMcp(req, res, server);
+}
+
+const escapeHtml = (text: string): string => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+
+/** Fills in a page's placeholders: the public address, and the projects' config as it is in Git. */
+async function renderPage(html: string, { baseUrl, pagesDir }: Site): Promise<string> {
+  const page = html.replaceAll('{{BASE_URL}}', baseUrl);
+  if (!page.includes('{{PROJECTS_CONFIG}}')) return page;
+  const config = await readFile(path.join(pagesDir, PROJECTS_CONFIG), 'utf8');
+  return page.replaceAll('{{PROJECTS_CONFIG}}', () => escapeHtml(config.trim()));
+}
+
+async function handle(req: IncomingMessage, res: ServerResponse, site: Site): Promise<void> {
   const { pathname } = new URL(req.url ?? '/', 'http://localhost');
-  if (pathname === '/mcp') return handleMcp(req, res, baseUrl, pagesDir);
+  if (pathname === '/mcp') return handleMcp(req, res, createDemoMcpServer(site));
+  const project = PROJECT_MCP.exec(pathname);
+  if (project) return handleProjectMcp(req, res, project[1], site);
 
   const found = FILES.get(pathname);
   const text = { 'content-type': 'text/plain; charset=utf-8' };
@@ -118,10 +181,10 @@ async function handle(req: IncomingMessage, res: ServerResponse, baseUrl: string
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return void res.writeHead(405, { ...text, allow: 'GET, HEAD' }).end('Method not allowed');
   }
-  const body = await readFile(path.join(pagesDir, found.file));
+  const body = await readFile(path.join(site.pagesDir, found.file));
   res
     .writeHead(200, { 'content-type': found.type, 'x-content-type-options': 'nosniff' })
-    .end(found.type === HTML ? body.toString('utf8').replaceAll('{{BASE_URL}}', baseUrl) : body);
+    .end(found.type === HTML ? await renderPage(body.toString('utf8'), site) : body);
 }
 
 /**
@@ -136,10 +199,13 @@ export function publicOrigin(raw: string, name: string): string {
   return url.origin;
 }
 
-/** The hosted demo: landing page at /, setup guide at /setup, button guide at /guides/button, MCP endpoint at /mcp. */
-export function createDemoHandler({ baseUrl, pagesDir = PAGES_DIR }: DemoOptions): RequestListener {
+/**
+ * The hosted demo. Pages: landing at /, two projects at /projects, setup guide at /setup. Shared sources:
+ * /guides/button and /tokens.json. MCP endpoints: /mcp, and /projects/<id>/mcp for each project in the config.
+ */
+export function createDemoHandler({ baseUrl, pagesDir = PAGES_DIR, projectsDir = PROJECTS_DIR }: DemoOptions): RequestListener {
   return (req, res) => {
-    handle(req, res, baseUrl(), pagesDir).catch((err) => {
+    handle(req, res, { baseUrl: baseUrl(), pagesDir, projectsDir }).catch((err) => {
       console.error('Request failed:', err);
       if (res.headersSent) res.destroy();
       else res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }).end('Something went wrong');

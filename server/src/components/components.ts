@@ -19,7 +19,9 @@ interface ComponentBase {
 }
 
 export interface ResolvedComponent extends ComponentBase {
-  installed: true;
+  /** Absent for a hosted project, which knows its configured versions and has no installation. */
+  installed?: true;
+  versionSource?: 'project-configured';
   version: string;
 }
 
@@ -51,7 +53,7 @@ function importStatement(mapping: ComponentMapping): string {
 }
 
 /** Resolves one catalog entry against the packages installed in the project. */
-async function resolveEntry(intent: string, entry: CatalogEntry, projectRoot: string): Promise<ListedComponent> {
+async function resolveEntry(intent: string, entry: CatalogEntry, { projectRoot, hosted }: Opts): Promise<ListedComponent> {
   const { mapping, source } = entry;
   const base: ComponentBase = {
     intent,
@@ -62,7 +64,8 @@ async function resolveEntry(intent: string, entry: CatalogEntry, projectRoot: st
     ...(mapping.description ? { description: mapping.description } : {}),
     ...(entry.docs ? { docs: entry.docs } : {}),
   };
-  const installed = await getInstalledVersion(projectRoot, mapping.package);
+  const installed = await getInstalledVersion(projectRoot, mapping.package, hosted && projectRoot);
+  if (installed && hosted) return { ...base, version: installed.version, versionSource: 'project-configured' };
   if (installed) return { ...base, installed: true, version: installed.version };
   return {
     ...base,
@@ -75,29 +78,41 @@ async function resolveEntry(intent: string, entry: CatalogEntry, projectRoot: st
 }
 
 /** Resolves an intent, or a component name such as "ActionIcon" (looked up as "action-icon"). */
-export async function resolveComponent(query: string, opts: Opts): Promise<ResolvedComponent> {
-  return (await resolveComponentMapping(query, opts)).resolved;
+export async function resolveComponent(query: string, opts: Opts, pkg?: string): Promise<ResolvedComponent> {
+  return (await resolveComponentMapping(query, opts, pkg)).resolved;
 }
 
 /**
  * What resolve_component does, also returning the mapping it resolved, so
  * other tools (get_component_props) answer about exactly the same component.
+ * `pkg` picks one package when several export the name. Without it, a hosted
+ * project asks which one is meant; elsewhere the catalog's precedence decides.
  */
 export async function resolveComponentMapping(
   query: string,
   opts: Opts,
+  pkg?: string,
 ): Promise<{ resolved: ResolvedComponent; mapping: ComponentMapping }> {
-  const { entries, warnings } = await loadCatalog(opts);
+  const { entries, others, warnings } = await loadCatalog(opts);
   const intent = entries.has(query) ? query : toIntent(query);
-  const entry = entries.get(intent);
+  const first = entries.get(intent);
+  const candidates = first ? [first, ...(others.get(intent) ?? [])] : [];
+  const packages = candidates.map((c) => c.mapping.package).join(', ');
+  if (opts.hosted && pkg === undefined && candidates.length > 1) {
+    throw new ResolveError(`"${query}" is exported by more than one package: ${packages}. Pass package to say which one you mean.`);
+  }
+  const entry = pkg === undefined ? first : candidates.find((c) => c.mapping.package === pkg);
+  if (!entry && first) {
+    throw new ResolveError(`"${query}" is not available from package "${pkg}". It is available from: ${packages}.`);
+  }
   if (!entry) {
     throw new ResolveError(
       `No component is mapped to "${query}". Known intents: ${listKnown([...entries.keys()].sort())}.` +
         (warnings.length ? ` Note: ${warnings.join(' ')}` : ''),
     );
   }
-  const resolved = await resolveEntry(intent, entry, opts.projectRoot);
-  if (!resolved.installed) {
+  const resolved = await resolveEntry(intent, entry, opts);
+  if (resolved.installed === false) {
     throw new ResolveError(
       `"${intent}" maps to ${resolved.package}, but that package is not installed in ${opts.projectRoot}, ` +
         `so its installed version is unknown. Run npm install ${resolved.package} there.`,
@@ -112,7 +127,7 @@ export async function resolveComponentMapping(
  * installed: false and version: null, so it is visible without hiding the rest.
  */
 export async function listComponents(query: string | undefined, opts: Opts): Promise<ComponentList> {
-  const { config, entries, warnings } = await loadCatalog(opts);
+  const { config, entries, others, warnings } = await loadCatalog(opts);
   const note = warnings.length ? { message: warnings.join(' ') } : {};
 
   if (entries.size === 0) {
@@ -138,6 +153,11 @@ export async function listComponents(query: string | undefined, opts: Opts): Pro
   const intents = [...entries.keys()]
     .filter((i) => !q || i.includes(q) || entries.get(i)!.mapping.export.toLowerCase().includes(q))
     .sort();
-  const components = await Promise.all(intents.map((i) => resolveEntry(i, entries.get(i)!, opts.projectRoot)));
+  const components = await Promise.all(
+    intents.flatMap((i) =>
+      // A hosted project lists every package's version of a name, since resolving it needs the package.
+      [entries.get(i)!, ...(opts.hosted ? (others.get(i) ?? []) : [])].map((entry) => resolveEntry(i, entry, opts)),
+    ),
+  );
   return { count: components.length, components, ...note };
 }

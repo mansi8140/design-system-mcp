@@ -39,6 +39,23 @@ connected. Then ask:
 
 The answer should link to the [Fernhollow button guide](https://design-system-mcp-indol.vercel.app/guides/button).
 
+### Try two projects
+
+The demo also has two fictional projects that share guidance and tokens but use
+different versions of one component library. Connect both, or copy the config for
+another client from the [two projects page](https://design-system-mcp-indol.vercel.app/projects):
+
+```sh
+claude mcp add --transport http booking-design https://design-system-mcp-indol.vercel.app/projects/booking/mcp
+claude mcp add --transport http check-in-design https://design-system-mcp-indol.vercel.app/projects/check-in/mcp
+```
+
+Then ask:
+
+> Does our Button accept variant="link"? Give the package version and the declaration file you checked.
+
+Booking's version accepts it and Check-in's does not.
+
 ## Use your own design system
 
 The public demo only serves Fernhollow. To use your own design system, run the

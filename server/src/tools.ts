@@ -20,7 +20,7 @@ async function toolResult(run: () => Promise<object>) {
   }
 }
 
-const componentShape = {
+const installedShape = {
   intent: z.string(),
   component: z.string(),
   package: z.string(),
@@ -32,6 +32,17 @@ const componentShape = {
     .describe('Where the mapping came from: the config file, the catalog URL, "library <package>" or "storybook <url>"'),
   description: z.string().optional(),
   docs: z.string().optional().describe("The component's page in the library's Storybook, when one is configured"),
+};
+
+/** The same result for a hosted project, whose versions come from its maintainer's config and not an installation. */
+const { installed: _installed, ...uninstalledShape } = installedShape;
+const hostedShape = {
+  ...uninstalledShape,
+  version: z.string().describe("Exact version the project's config sets for this package"),
+  versionSource: z
+    .literal('project-configured')
+    .describe("The version is the one configured for the project; a developer's own node_modules is not checked"),
+  source: z.string().describe('The library the component was found in'),
 };
 
 const choice = z.union([z.string(), z.number(), z.boolean()]);
@@ -61,6 +72,17 @@ const propShape = z.object({
  * function (in components/, tokens/ or guidance/), and returns the result through toolResult.
  */
 export function registerTools(server: McpServer, opts: ConfigSource): void {
+  const { hosted } = opts;
+  const componentShape = hosted ? hostedShape : installedShape;
+  const versionIs = hosted ? "version set in the project's config" : 'version installed in the project';
+  const packageInput = {
+    package: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("npm package to look in, e.g. '@acme/ui'. Needed only when more than one library exports the name."),
+  };
+
   server.registerTool(
     'resolve_component',
     {
@@ -68,14 +90,15 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
       description:
         "Look up which real component the project uses for a design intent (for example 'primary-action') or a " +
         "component name from the configured library (for example 'ActionIcon'). " +
-        'Returns the import statement and the exact package version installed in the project.',
+        `Returns the import statement and the exact package ${versionIs}.`,
       inputSchema: {
         intent: z.string().min(1).describe("Design intent or component name to resolve, e.g. 'primary-action' or 'ActionIcon'"),
+        ...packageInput,
       },
       outputSchema: componentShape,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ intent }) => toolResult(() => resolveComponent(intent, opts)),
+    async ({ intent, package: pkg }) => toolResult(() => resolveComponent(intent, opts, pkg)),
   );
 
   server.registerTool(
@@ -85,7 +108,7 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
       description:
         "Read which props an installed component accepts, from the package's TypeScript declarations (no code is run). " +
         "Takes the same intent or component name as resolve_component (e.g. 'primary-action' or 'Button') and returns the " +
-        'same component, import and installed version, plus each prop\'s declared type, whether it is required, its literal ' +
+        `same component, import and ${hosted ? 'configured' : 'installed'} version, plus each prop's declared type, whether it is required, its literal ` +
         'choices (exhaustive only for a closed set), its documented @default, and the declaration file it comes from, ' +
         'following re-exports into the package that declares the component. Pass props to ask about specific props. ' +
         'The reader does not evaluate generic helper types; when part of the props type is one, the result is partial and ' +
@@ -97,6 +120,7 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
           .array(z.string().min(1))
           .optional()
           .describe("Props to ask about, e.g. ['appearance', 'disabled', 'type']. Omit to list every prop the reader can read."),
+        ...packageInput,
       },
       outputSchema: {
         ...componentShape,
@@ -113,7 +137,7 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ intent, props }) => toolResult(() => getComponentProps(intent, props, opts)),
+    async ({ intent, props, package: pkg }) => toolResult(() => getComponentProps(intent, props, opts, pkg)),
   );
 
   server.registerTool(
@@ -121,13 +145,17 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
     {
       title: 'List components',
       description:
-        'List the components the project can use, with each one\'s intent, component, package, import statement, source and ' +
-        'the exact version installed in the project. Components come from the configured library (discovered from its ' +
-        'installed type declarations, keyed by kebab-case name such as "action-icon"), a catalog URL, and inline mappings. ' +
-        'Pass query to filter by intent or component name. A component whose package is not installed is listed with ' +
-        'installed: false and version: null. Use resolve_component for one intent. ' +
-        'When nothing is mapped (for example a token-only design-guide URL), returns an empty list and a message ' +
-        'explaining how to connect a component library.',
+        "List the components the project can use, with each one's intent, component, package, import statement, source and " +
+        `the exact ${versionIs}. ` +
+        (hosted
+          ? "Components come from the libraries in the project's config, discovered from their type declarations. " +
+            'A name exported by two libraries is listed once for each. Pass query to filter by component name.'
+          : 'Components come from the configured library (discovered from its ' +
+            'installed type declarations, keyed by kebab-case name such as "action-icon"), a catalog URL, and inline mappings. ' +
+            'Pass query to filter by intent or component name. A component whose package is not installed is listed with ' +
+            'installed: false and version: null. Use resolve_component for one intent. ' +
+            'When nothing is mapped (for example a token-only design-guide URL), returns an empty list and a message ' +
+            'explaining how to connect a component library.'),
       inputSchema: {
         query: z
           .string()
@@ -137,8 +165,8 @@ export function registerTools(server: McpServer, opts: ConfigSource): void {
       outputSchema: {
         count: z.number(),
         components: z.array(
-          z.object({
-            ...componentShape,
+          hosted ? z.object(hostedShape) : z.object({
+            ...installedShape,
             installed: z.boolean().describe('False if the package is not installed in the project'),
             version: z
               .string()

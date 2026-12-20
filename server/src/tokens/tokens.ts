@@ -138,13 +138,15 @@ async function loadFiles(files: string[], opts: Opts, out: Map<string, TokenEntr
   return sources;
 }
 
-async function loadUrl(url: string, out: Map<string, TokenEntry>): Promise<string[]> {
-  const { body, contentType, finalUrl } = await fetchHttpsText(url, {
-    what: 'design tokens',
-    key: 'tokens.url',
-    accept: 'application/json, text/markdown;q=0.9, text/plain;q=0.8',
-    expected: 'design-token JSON or a Markdown design guide',
-  });
+async function loadUrl(url: string, opts: Opts, out: Map<string, TokenEntry>): Promise<string[]> {
+  const { body, contentType, finalUrl } = opts.hosted
+    ? { body: await opts.hosted.read(url), contentType: 'application/json', finalUrl: url }
+    : await fetchHttpsText(url, {
+        what: 'design tokens',
+        key: 'tokens.url',
+        accept: 'application/json, text/markdown;q=0.9, text/plain;q=0.8',
+        expected: 'design-token JSON or a Markdown design guide',
+      });
   // A Markdown guide is recognized by its media type or by a .md path (raw hosts serve it as text/plain).
   const isMarkdown = /markdown/i.test(contentType) || MARKDOWN_PATH.test(new URL(finalUrl).pathname);
   // The source named in results and errors: the configured URL without credentials or query values.
@@ -171,7 +173,7 @@ async function load(
   opts: Opts,
 ): Promise<{ sources: string[]; tokens: Map<string, TokenEntry> }> {
   const out = new Map<string, TokenEntry>();
-  const sources = 'url' in tokens ? await loadUrl(tokens.url, out) : await loadFiles(tokens.files, opts, out);
+  const sources = 'url' in tokens ? await loadUrl(tokens.url, opts, out) : await loadFiles(tokens.files, opts, out);
   return { sources, tokens: out };
 }
 

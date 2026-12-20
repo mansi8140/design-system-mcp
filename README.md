@@ -180,6 +180,7 @@ project's `.mcp.json`.
 | [How the server works](docs/architecture.md) | Follow a token and a component lookup through the code, and see who does what in a Figma review |
 | [Reference](docs/reference.md) | Look up every tool's input and output, the review prompt, flags, `design-system.json`, token formats and component sources |
 | [Example: reviewing an account deletion flow with GOV.UK guidance](docs/examples/govuk-account-deletion.md) | See how guidance from `get_design_guidance` led to one approved button change, and what a follow-up review confirmed |
+| [Hosted projects](docs/hosted-projects.md) | Change the two-project demo's shared guidance, tokens and library versions |
 | [`server/README.md`](server/README.md) | Read the npm package's page: setup with `npx`, options and tools |
 
 ## Repository layout
@@ -195,20 +196,24 @@ project's `.mcp.json`.
 ## Development
 
 ```sh
-(cd server && npm test)                            # build, then run the end-to-end tests over MCP
+(cd server && npm test)                            # build with the hosted demo, then run the end-to-end tests over MCP
 (cd server && npm pack --pack-destination /tmp)    # build the npm package, to inspect it
 ```
 
 The tests start the built server over stdio, as an MCP client would, and serve
-token, catalog, Storybook and guidance URLs from a local HTTPS server, so they need no
-network access. They need `openssl` on your `PATH` to create that server's
+token, catalog, Storybook and guidance URLs from a local HTTPS server. Building the hosted
+demo's projects downloads their libraries from npm, so `npm test` needs network access or a
+filled npm cache. The tests also need `openssl` on your `PATH` to create that server's
 temporary certificate.
 
 ### Hosted demo
 
-A small web service lets people try `get_design_guidance` over Streamable HTTP
-without installing anything. It serves one fictional button guide, can read only
-that guide, and is not part of the npm package.
+A small web service lets people try the server over Streamable HTTP without
+installing anything. `/mcp` answers from one fictional button guide.
+`/projects/booking/mcp` and `/projects/check-in/mcp` add shared tokens and each
+project's own component versions, all set in one file; see
+[Hosted projects](docs/hosted-projects.md). It reads only its bundled sources and is
+not part of the npm package.
 
 ```sh
 (cd server && npm ci && npm run demo)    # then open http://localhost:3000
@@ -219,7 +224,7 @@ the answers change.
 
 To host it on Vercel, import this repository as a new project and set **Root
 Directory** to `server`. [`server/vercel.json`](server/vercel.json) sets the rest: it
-builds the server and sends every path to one function,
+builds the server and the projects' declarations, and sends every path to one function,
 [`server/api/demo.js`](server/api/demo.js). The MCP URL and citations use the project's
 production domain, which Vercel provides in its system environment variables. Set
 `PUBLIC_BASE_URL` to an `https://` origin only to override that.
@@ -239,6 +244,7 @@ from others that appears in this repository's documentation:
 |---|---|---|
 | Summary of GOV.UK button guidance and the heading "Warning buttons" | [`docs/examples/govuk-account-deletion.md`](docs/examples/govuk-account-deletion.md) | [GOV.UK Design System](https://design-system.service.gov.uk/components/button/). Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). |
 | Two prop descriptions from Fluent UI's type declarations | [`docs/reference.md`](docs/reference.md#get_component_props) | `@fluentui/react-button` 9.11.4, Copyright (c) Microsoft Corporation, MIT License (its text ships in the package's `LICENSE` file). |
+| Type declarations of Primer React and its dependencies, copied into the hosted demo by its build and not stored in this repository | hosted demo only | [`server/demo/THIRD_PARTY_NOTICES.md`](server/demo/THIRD_PARTY_NOTICES.md). Primer React is Copyright (c) GitHub, Inc., MIT License. |
 
 None of this material is included in the npm package. The Fluent example reads
 Microsoft's pages live and does not copy them. The npm dependencies (for example

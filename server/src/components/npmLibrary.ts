@@ -159,7 +159,15 @@ class DtsWalker {
   private aliasCache = new Map<string, Promise<Map<string, TypeAlias>>>();
   private fileAliasCache = new Map<string, Promise<Map<string, TypeAlias>>>();
 
-  constructor(private readonly packageRoot: string) {}
+  /** `boundary`: no declaration outside this folder is read. Without it, packages are found as Node finds them. */
+  constructor(
+    private readonly packageRoot: string,
+    private readonly boundary?: string,
+  ) {}
+
+  private outside(file: string): boolean {
+    return this.boundary !== undefined && path.relative(this.boundary, file).split(path.sep)[0] === '..';
+  }
 
   /** Where a declaration file is shown from: relative to the library, or `<package>/<path>` for a dependency's file. */
   async displayPath(file: string): Promise<string> {
@@ -183,7 +191,7 @@ class DtsWalker {
           } catch {
             // No package.json here, or a nested one without a name (e.g. dist/package.json with only "type").
           }
-          if (path.basename(d) === 'node_modules' || path.dirname(d) === d) return null;
+          if (path.basename(d) === 'node_modules' || path.dirname(d) === d || d === this.boundary) return null;
         }
       })();
       this.roots.set(dir, pending);
@@ -256,7 +264,7 @@ class DtsWalker {
           const entry = typesEntry(manifest, parsed.subpath);
           if (entry) {
             const file = path.resolve(root, entry);
-            if (await fileExists(file)) return file;
+            if (!this.outside(file) && (await fileExists(file))) return file;
           }
           // A subpath without an "exports" entry: resolve it as a path inside the package.
           if (parsed.subpath !== '.') {
@@ -265,7 +273,7 @@ class DtsWalker {
           }
           break; // The package Node finds ships no declarations; try its @types package.
         }
-        if (path.dirname(dir) === dir) break;
+        if (path.dirname(dir) === dir || dir === this.boundary) break;
       }
     }
     return null;
@@ -287,6 +295,7 @@ class DtsWalker {
       ...['index.d.ts', 'index.d.mts', 'index.d.cts'].map((f) => path.join(base, f)),
     ];
     for (const file of candidates) {
+      if (this.outside(file)) continue;
       try {
         await readFile(file, { flag: 'r' }).then(() => undefined);
         return file;
@@ -309,6 +318,7 @@ class DtsWalker {
   }
 
   private async parse(file: string, seen: Set<string>): Promise<Map<string, ExportInfo>> {
+    if (this.outside(file)) return new Map();
     let src: string;
     try {
       src = stripComments(await readFile(file, 'utf8'));
@@ -609,21 +619,21 @@ export class LibraryError extends Error {}
  * Lists the components an npm package installed in the project exports. Cached
  * per installed version, so reinstalling a different version is picked up.
  */
-export async function discoverNpmLibrary(projectRoot: string, pkg: string): Promise<DiscoveredLibrary> {
-  const installed = await getInstalledVersion(projectRoot, pkg);
+export async function discoverNpmLibrary(projectRoot: string, pkg: string, boundary?: string): Promise<DiscoveredLibrary> {
+  const installed = await getInstalledVersion(projectRoot, pkg, boundary);
   if (!installed) {
     throw new LibraryError(
       `library ${pkg} is not installed in ${projectRoot}, so its components cannot be listed. Run npm install ${pkg} there.`,
     );
   }
   const packageRoot = path.dirname(installed.packageJsonPath);
-  const key = `${installed.packageJsonPath}@${installed.version}`;
+  const key = `${installed.packageJsonPath}@${installed.version}#${boundary ?? ''}`;
   let pending = cache.get(key);
   if (!pending) {
     pending = (async () => {
       const manifest = JSON.parse(await readFile(installed.packageJsonPath, 'utf8')) as Record<string, unknown>;
       const entry = path.resolve(packageRoot, typesEntry(manifest)!);
-      const walker = new DtsWalker(packageRoot);
+      const walker = new DtsWalker(packageRoot, boundary);
       const exports = await walker.exportsOf(entry);
       if (exports.size === 0) {
         const where = path.relative(packageRoot, entry);
@@ -675,8 +685,8 @@ export interface PackageDeclarations {
  * Opens an installed package's declarations with the same reader component
  * discovery uses. Nothing is executed; files are read as text when needed.
  */
-export async function openDeclarations(projectRoot: string, pkg: string): Promise<PackageDeclarations> {
-  const installed = await getInstalledVersion(projectRoot, pkg);
+export async function openDeclarations(projectRoot: string, pkg: string, boundary?: string): Promise<PackageDeclarations> {
+  const installed = await getInstalledVersion(projectRoot, pkg, boundary);
   if (!installed) {
     throw new LibraryError(`${pkg} is not installed in ${projectRoot}, so its declarations cannot be read. Run npm install ${pkg} there.`);
   }
@@ -686,7 +696,7 @@ export async function openDeclarations(projectRoot: string, pkg: string): Promis
   if (!(await fileExists(entry))) {
     throw new LibraryError(`${pkg}@${installed.version} has no TypeScript declarations to read (looked for ${path.relative(packageRoot, entry)}).`);
   }
-  const walker = new DtsWalker(packageRoot);
+  const walker = new DtsWalker(packageRoot, boundary);
   const pick = (info: ExportInfo | undefined): ExportedDeclaration | undefined =>
     info && { kind: info.kind, decl: info.decl, abs: info.abs };
   return {

@@ -30,6 +30,8 @@ export interface Catalog {
    * library, catalog, inline.
    */
   entries: Map<string, CatalogEntry>;
+  /** Intent → the library components of the same name that `entries` leaves out, from other packages. */
+  others: Map<string, CatalogEntry[]>;
   /** Problems that hid part of the catalog without failing the call, e.g. a library that is not installed. */
   warnings: string[];
 }
@@ -81,13 +83,21 @@ async function fetchCatalog(url: string): Promise<Record<string, ComponentMappin
 export async function loadCatalog(opts: Opts): Promise<Catalog> {
   const config = await loadConfig(opts);
   const entries = new Map<string, CatalogEntry>();
+  const others = new Map<string, CatalogEntry[]>();
   const warnings: string[] = [];
+  const setAside = (intent: string, entry: CatalogEntry) => others.set(intent, [...(others.get(intent) ?? []), entry]);
+  /** Puts a hand-written mapping over a discovered component, which stays available by package. */
+  const override = (intent: string, entry: CatalogEntry) => {
+    const replaced = entries.get(intent);
+    if (replaced?.origin === 'library' && replaced.mapping.package !== entry.mapping.package) setAside(intent, replaced);
+    entries.set(intent, entry);
+  };
 
   for (const lib of config.library ?? []) {
     const pkg = lib.package;
     // Both sources are read together; either can fail without hiding the other.
     const [npm, storybook] = await Promise.allSettled([
-      discoverNpmLibrary(opts.projectRoot, pkg),
+      discoverNpmLibrary(opts.projectRoot, pkg, opts.hosted && opts.projectRoot),
       lib.storybook ? loadStorybook(lib.storybook) : Promise.resolve<StorybookComponent[]>([]),
     ]);
     for (const r of [npm, storybook]) {
@@ -112,32 +122,37 @@ export async function loadCatalog(opts: Opts): Promise<Catalog> {
       npm.status === 'fulfilled'
         ? npm.value.components.map((c) => c.name)
         : [...docs.keys()];
-    const source = npm.status === 'fulfilled' || !lib.storybook ? `library ${pkg}` : `storybook ${storybookBase(lib.storybook)}`;
+    const source =
+      npm.status === 'fulfilled' || !lib.storybook
+        ? (opts.hosted?.librarySource(pkg) ?? `library ${pkg}`)
+        : `storybook ${storybookBase(lib.storybook)}`;
     for (const name of names) {
       const intent = toIntent(name);
-      // With several libraries, the first one listed wins a name clash.
-      if (entries.has(intent)) continue;
       const doc = docs.get(name);
-      entries.set(intent, {
+      const entry: CatalogEntry = {
         mapping: { package: pkg, export: name },
         source,
         origin: 'library',
         ...(doc ? { docs: doc } : {}),
-      });
+      };
+      // With several libraries, the first one listed wins a name clash; the others are found by package.
+      const first = entries.get(intent);
+      if (!first) entries.set(intent, entry);
+      else if (first.mapping.package !== pkg) setAside(intent, entry);
     }
   }
 
   if (config.catalog) {
     const remote = await fetchCatalog(config.catalog.url);
     for (const [intent, mapping] of Object.entries(remote)) {
-      entries.set(intent, { mapping, source: redactUrl(config.catalog.url), origin: 'catalog' });
+      override(intent, { mapping, source: redactUrl(config.catalog.url), origin: 'catalog' });
     }
   }
 
   const configSource = path.relative(opts.projectRoot, opts.configPath).split(path.sep).join('/');
   for (const [intent, mapping] of Object.entries(config.components)) {
-    entries.set(intent, { mapping, source: configSource, origin: 'inline' });
+    override(intent, { mapping, source: configSource, origin: 'inline' });
   }
 
-  return { config, entries, warnings };
+  return { config, entries, others, warnings };
 }

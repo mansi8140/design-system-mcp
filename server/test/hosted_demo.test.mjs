@@ -184,7 +184,7 @@ test('the worked example quotes the guide and links to that section', async () =
 
 test('every stylesheet and script the pages use is served', async () => {
   const paths = new Set();
-  for (const page of ['/', '/setup', '/guides/button', '/assets/site.css']) {
+  for (const page of ['/', '/projects', '/setup', '/guides/button', '/assets/site.css']) {
     const text = await (await fetch(demo.url + page)).text();
     for (const [found] of text.matchAll(/\/assets\/[\w.-]+/g)) paths.add(found);
   }

@@ -118,11 +118,28 @@ export interface ConfigOverrides {
   guidanceUrl?: string;
 }
 
+/**
+ * A project whose settings and sources are bundled with a hosted server (demo/projects.ts) instead of
+ * read from a developer's disk. Nothing is fetched, and packages are only read inside `projectRoot`.
+ */
+export interface HostedProject {
+  /** The project, as named in messages. */
+  name: string;
+  /** Validated settings. URLs are the sources' public addresses, returned as citations. */
+  config: DesignSystemConfig;
+  /** Returns the bundled source with this public address, read directly instead of requested. */
+  read: (url: string) => Promise<string>;
+  /** Where a library's components come from, for `source` in results. */
+  librarySource: (pkg: string) => string;
+}
+
 /** Where the server's settings come from: the project, its config file, and any flags. */
 export interface ConfigSource {
   projectRoot: string;
   configPath: string;
   overrides?: ConfigOverrides;
+  /** Set for a hosted project: replaces the config file, the flags and every fetch. */
+  hosted?: HostedProject;
 }
 
 const hasOverrides = (o: ConfigOverrides | undefined): o is ConfigOverrides =>
@@ -176,7 +193,8 @@ export function validateOverrides(o: ConfigOverrides): string | null {
  * effect without restarting the server.
  */
 export async function loadConfig(source: ConfigSource): Promise<DesignSystemConfig> {
-  const { configPath, overrides } = source;
+  const { configPath, overrides, hosted } = source;
+  if (hosted) return hosted.config;
   let json: unknown = {};
   let raw: string | undefined;
   try {

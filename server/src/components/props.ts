@@ -425,11 +425,16 @@ async function collect(
   }
 }
 
-export async function getComponentProps(query: string, requested: string[] | undefined, opts: ConfigSource): Promise<ComponentProps> {
-  const { resolved, mapping } = await resolveComponentMapping(query, opts);
+export async function getComponentProps(
+  query: string,
+  requested: string[] | undefined,
+  opts: ConfigSource,
+  pkg?: string,
+): Promise<ComponentProps> {
+  const { resolved, mapping } = await resolveComponentMapping(query, opts, pkg);
   let lib: PackageDeclarations;
   try {
-    lib = await openDeclarations(opts.projectRoot, resolved.package);
+    lib = await openDeclarations(opts.projectRoot, resolved.package, opts.hosted && opts.projectRoot);
   } catch (err) {
     if (err instanceof LibraryError) throw new ResolveError(err.message);
     throw err;
