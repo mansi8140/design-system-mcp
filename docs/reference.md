@@ -11,7 +11,7 @@ which reads a fictional guidance page written for this documentation.
 
 - [Tools](#tools): [`get_design_token`](#get_design_token), [`list_design_tokens`](#list_design_tokens), [`resolve_component`](#resolve_component), [`list_components`](#list_components), [`get_component_props`](#get_component_props), [`get_design_guidance`](#get_design_guidance)
 - [Prompt: `review_figma_frame`](#prompt-review_figma_frame)
-- [Configuration](#configuration): [where settings come from](#where-settings-come-from), [command-line options](#command-line-options), [`design-system.json`](#design-systemjson)
+- [Configuration](#configuration): [where settings come from](#where-settings-come-from), [environment variables](#environment-variables), [command-line options](#command-line-options), [`design-system.json`](#design-systemjson)
 - [Design tokens](#design-tokens): [aliases](#aliases), [W3C token JSON](#w3c-token-json), [Markdown design guides](#markdown-design-guides-designmd), [token URLs](#token-urls)
 - [Components](#components): [from an npm package](#from-an-npm-package), [Storybook docs links](#storybook-docs-links), [named intents: catalogs and inline mappings](#named-intents-catalogs-and-inline-mappings)
 - [Design guidance](#design-guidance)
@@ -235,7 +235,9 @@ props read, and every requested prop `unverified`.
 
 ### `get_design_guidance`
 
-Input: a configured component and platform, and optionally a query.
+Input: a configured component and platform, and optionally a query. With one page set by
+`DESIGN_GUIDANCE_PAGE_URL`, the question alone is enough: see
+[Environment variables](#environment-variables).
 
 ```json
 { "component": "button", "platform": "ios", "query": "Save and Cancel in a navigation bar" }
@@ -318,26 +320,59 @@ each step.
 
 ### Where settings come from
 
-Settings come from command-line flags, a config file, or both:
+Settings come from command-line flags, environment variables, a config file, or a mix:
 
-| Setting | Flag | Config file key |
-|---|---|---|
-| The project (its `node_modules` and default config path) | `--project <dir>` (default: `$DESIGN_SYSTEM_PROJECT`, then the current directory) | — |
-| The config file | `--config <file>` (default: `<project>/design-system.json`) | — |
-| Token source | `--tokens-url <https-url>` | `tokens` |
-| UI library | `--library <npm-package>` | `library` |
-| Storybook, catalog URL, named intents, local token files | — | `library`, `catalog`, `components`, `tokens` |
-| Guidance pages | `--guidance-url <https-url>` | `guidance` |
+| Setting | Flag | Variable (0.2.0) | Config file key |
+|---|---|---|---|
+| The project (its `node_modules` and default config path) | `--project <dir>` (default: `$DESIGN_SYSTEM_PROJECT`, then the current directory) | `DESIGN_SYSTEM_PROJECT` | — |
+| The config file | `--config <file>` (default: `<project>/design-system.json`) | — | — |
+| Token source | `--tokens-url <https-url>` | `DESIGN_TOKENS_URL` | `tokens` |
+| UI library | `--library <npm-package>` | `DESIGN_COMPONENT_LIBRARY` | `library` |
+| Storybook, catalog URL, named intents, local token files | — | — | `library`, `catalog`, `components`, `tokens` |
+| Guidance pages | `--guidance-url <https-url>`: a catalog of pages | `DESIGN_GUIDANCE_PAGE_URL`: one page | `guidance` |
 
-The config file is optional when `--tokens-url`, `--library` or `--guidance-url` is given. When
-both a flag and the file set the same thing, the flag replaces only its own
-setting: `--tokens-url` replaces `tokens`, `--library` replaces `library`,
+The config file is optional when a flag or variable sets a source. For the same source,
+**a flag wins over a variable, and a variable over the config file**. Each replaces only
+its own setting: `--tokens-url` replaces `tokens`, `--library` replaces `library`,
 `--guidance-url` replaces `guidance`, and
 everything else is kept from the file.
 
 The config file, token files, and token, catalog and guidance URLs (the guidance
 catalog and its pages) are read again on every
 call, so edits apply without restarting the server.
+
+### Environment variables
+
+Require 0.2.0, pending publication; the published 0.1.0 ignores them. They are meant for the
+`env` block of an MCP client's config, so one `.mcp.json` is the whole setup; see
+[One file](../README.md#one-file), whose example runs
+`npx -y @mansi8140/design-system-mcp@0.2.0`. Each is optional, and an empty value counts as not set.
+
+| Variable | Meaning |
+|---|---|
+| `DESIGN_GUIDANCE_PAGE_URL` | One [supported documentation page](#design-guidance). It is not a catalog, and no other page is read. |
+| `DESIGN_TOKENS_URL` | The same as `--tokens-url`. |
+| `DESIGN_COMPONENT_LIBRARY` | The same as `--library`: a package already installed in the project. |
+
+A value that is not an `https://` URL, or not an npm package name, stops the server at
+startup with a message naming the variable.
+
+**Asking a single page.** With `DESIGN_GUIDANCE_PAGE_URL`, `get_design_guidance` needs only
+the question: `{ "query": "When should a button be primary?" }`. `component` and
+`platform` are optional and checked against the page. Nothing is inferred from the URL.
+What the page covers is read from its own heading, title and text:
+
+- **Another component:** only sections whose heading names that component are returned. If
+  there are none, the result is `count: 0` and a `message` saying so.
+- **Another platform:** if the page never mentions the platform asked about, the result is
+  `count: 0`. If only some sections mention it, only those are returned. A question about
+  the web is answered from a page that names no platform, with a note saying that.
+- **Words the page never uses** are listed in `notOnPage`. If the question doesn't name the
+  page's component and uses such a word, nothing is returned.
+
+This compares words, not meaning, using a built-in list of common component and platform
+names. It can return nothing for a question the page answers in other words; asking again
+with the component's name usually helps. Excerpts are still candidates for the agent to check.
 
 ### Command-line options
 

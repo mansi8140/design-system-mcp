@@ -2,8 +2,9 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { defaultConfigPath, validateOverrides, type ConfigOverrides } from './config.js';
+import { defaultConfigPath, validateOverrides, withEnvironment, type ConfigOverrides } from './config.js';
 import { createServer } from './server.js';
+import { redactUrl } from './shared/fetchUrl.js';
 
 const USAGE = `Usage: design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>] [--library <npm-package>]
                          [--guidance-url <https-url>]
@@ -19,7 +20,14 @@ const USAGE = `Usage: design-system-mcp [--project <dir>] [--config <file>] [--t
   --guidance-url
                 HTTPS URL of a shared guidance catalog: JSON with a "guidance"
                 list, as in design-system.json. Replaces "guidance" from the
-                config file.`;
+                config file.
+
+Environment variables, for an MCP client's "env" block. Each is optional:
+  DESIGN_GUIDANCE_PAGE_URL   HTTPS URL of one documentation page.
+  DESIGN_TOKENS_URL          Same as --tokens-url.
+  DESIGN_COMPONENT_LIBRARY   Same as --library.
+
+For the same source, a flag wins over a variable, and a variable over the config file.`;
 
 let values;
 try {
@@ -43,11 +51,12 @@ if (values.help) {
   process.exit(0);
 }
 
-const overrides: ConfigOverrides = {
+const flags: ConfigOverrides = {
   ...(values['tokens-url'] !== undefined ? { tokensUrl: values['tokens-url'] } : {}),
   ...(values.library !== undefined ? { library: values.library } : {}),
   ...(values['guidance-url'] !== undefined ? { guidanceUrl: values['guidance-url'] } : {}),
 };
+const overrides = withEnvironment(flags, process.env);
 const invalid = validateOverrides(overrides);
 if (invalid) {
   console.error(`design-system MCP server: ${invalid}\n\n${USAGE}`);
@@ -60,8 +69,9 @@ const configPath = values.config ? path.resolve(values.config) : defaultConfigPa
 const server = createServer({ projectRoot, configPath, overrides });
 await server.connect(new StdioServerTransport());
 // stdout carries the protocol; log to stderr only.
-const flags = Object.entries(overrides).map(([k, v]) => `${k}: ${v}`);
+const { names: _names, ...settings } = overrides;
+const shown = Object.entries(settings).map(([k, v]) => `${k}: ${k === 'library' ? v : redactUrl(v)}`);
 console.error(
   `design-system MCP server running (project: ${projectRoot}, config: ${configPath}` +
-    `${flags.length ? `, ${flags.join(', ')}` : ''})`,
+    `${shown.length ? `, ${shown.join(', ')}` : ''})`,
 );

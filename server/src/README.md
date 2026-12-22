@@ -1,14 +1,14 @@
 # Server source: reading order
 
 Read the files in this order. Each one only uses files listed above it, plus
-`shared/`. About 4,100 lines in all.
+`shared/`. About 4,400 lines in all.
 
 | # | File | What it does | Lines |
 |---|---|---|---|
-| 1 | [`index.ts`](index.ts) | Command line: reads the flags (`--project`, `--config`, `--tokens-url`, `--library`, `--guidance-url`), checks them, and starts the server over stdio. | 67 |
+| 1 | [`index.ts`](index.ts) | Command line: reads the flags (`--project`, `--config`, `--tokens-url`, `--library`, `--guidance-url`), adds the environment's settings, checks them, and starts the server over stdio. | 77 |
 | 2 | [`server.ts`](server.ts) | Creates the MCP server, then registers the tools and the prompt. Nothing else. | 21 |
-| 3 | [`tools.ts`](tools.ts) | The six tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 297 |
-| 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags over it, and validates it. Every lookup starts here. | 232 |
+| 3 | [`tools.ts`](tools.ts) | The six tools: their names, descriptions, input and output schemas, and which lookup function each one calls. `toolResult` turns a thrown error into a tool error the agent can read. | 347 |
+| 4 | [`config.ts`](config.ts) | `loadConfig`: reads `design-system.json`, lays the flags and environment settings over it, and validates it. Every lookup starts here. | 268 |
 | | **Tokens** | | |
 | 5 | [`tokens/tokens.ts`](tokens/tokens.ts) | `get_design_token` and `list_design_tokens`: reads the token files or URL into one map of name → value and source. | 285 |
 | 6 | [`tokens/designMd.ts`](tokens/designMd.ts) | Turns a Markdown design guide (YAML front matter plus prose) into token JSON. | 89 |
@@ -20,16 +20,17 @@ Read the files in this order. Each one only uses files listed above it, plus
 | 11 | [`components/storybook.ts`](components/storybook.ts) | Reads a Storybook's `index.json` for docs links. | 128 |
 | 12 | [`components/packages.ts`](components/packages.ts) | `getInstalledVersion`: finds a package in `node_modules` and reads its version. | 34 |
 | | **Guidance** | | |
-| 13 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. | 265 |
-| 14 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 203 |
-| 15 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 78 |
+| 13 | [`guidance/guidance.ts`](guidance/guidance.ts) | `get_design_guidance`: reads the page list (local or `--guidance-url`), picks the pages for a component and platform, and returns their excerpts. `askGuidancePage` does the same for the one page set by `DESIGN_GUIDANCE_PAGE_URL`. | 327 |
+| 14 | [`guidance/pageScope.ts`](guidance/pageScope.ts) | For that one page: which sections may answer a question, judged by the page's own heading, title and text. | 166 |
+| 15 | [`guidance/htmlSections.ts`](guidance/htmlSections.ts) | Splits an HTML page into headings and the text under each, leaving out navigation. | 214 |
+| 16 | [`guidance/search.ts`](guidance/search.ts) | Ranks the sections that match a query. | 91 |
 | | **Prompt** | | |
-| 16 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 150 |
+| 17 | [`prompts.ts`](prompts.ts) | The `review_figma_frame` prompt: its text, filled in with the project's intents and tokens, and its registration. | 153 |
 | | **Hosted demo** (not in the npm package) | | |
-| 17 | [`demo/projects.ts`](demo/projects.ts) | Validates [`../demo/design-system.config.json`](../demo/design-system.config.json) and turns one project into the `ConfigSource` the regular tools read. | 162 |
-| 18 | [`demo/app.ts`](demo/app.ts) | The demo's HTTP service: the pages and bundled sources in [`../demo`](../demo), `/mcp` with only `get_design_guidance`, and `/projects/<id>/mcp` with all six tools. On Vercel, [`../api/demo.js`](../api/demo.js) runs it. | 214 |
-| 19 | [`demo/prepare.ts`](demo/prepare.ts) | Build step: gets each project's exact library versions, keeps their declarations, and checks that every project can answer. | 120 |
-| 20 | [`demo/index.ts`](demo/index.ts) | Reads `PORT` and `PUBLIC_BASE_URL` and starts the demo as its own server, for local use. | 34 |
+| 18 | [`demo/projects.ts`](demo/projects.ts) | Validates [`../demo/design-system.config.json`](../demo/design-system.config.json) and turns one project into the `ConfigSource` the regular tools read. | 162 |
+| 19 | [`demo/app.ts`](demo/app.ts) | The demo's HTTP service: the pages and bundled sources in [`../demo`](../demo), `/mcp` with only `get_design_guidance`, and `/projects/<id>/mcp` with all six tools. On Vercel, [`../api/demo.js`](../api/demo.js) runs it. | 214 |
+| 20 | [`demo/prepare.ts`](demo/prepare.ts) | Build step: gets each project's exact library versions, keeps their declarations, and checks that every project can answer. | 120 |
+| 21 | [`demo/index.ts`](demo/index.ts) | Reads `PORT` and `PUBLIC_BASE_URL` and starts the demo as its own server, for local use. | 34 |
 | | **Shared** | | |
 | | [`shared/errors.ts`](shared/errors.ts) | `ResolveError`: an error whose message is shown to the agent. | 2 |
 | | [`shared/fetchUrl.ts`](shared/fetchUrl.ts) | HTTPS-only fetching with a timeout, each redirect checked before it is followed, and `redactUrl` for URLs in error messages. Used for token URLs, catalogs, Storybook and guidance pages. | 161 |

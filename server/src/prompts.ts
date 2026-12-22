@@ -1,19 +1,20 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { loadCatalog } from './components/componentSources.js';
-import type { ConfigSource } from './config.js';
+import { ENV, type ConfigSource } from './config.js';
 import { listTokenNames } from './tokens/tokens.js';
 import { redactUrl } from './shared/fetchUrl.js';
 
-/** The flags that override the config file, for the prompt's header. */
+/** The flags and variables that override the config file, for the prompt's header. */
 function describeFlags(opts: ConfigSource): string {
   const o = opts.overrides ?? {};
   const flags = [
-    o.tokensUrl !== undefined ? `--tokens-url ${redactUrl(o.tokensUrl)}` : null,
-    o.library !== undefined ? `--library ${o.library}` : null,
+    o.tokensUrl !== undefined ? `${o.names?.tokensUrl ?? '--tokens-url'} ${redactUrl(o.tokensUrl)}` : null,
+    o.library !== undefined ? `${o.names?.library ?? '--library'} ${o.library}` : null,
     o.guidanceUrl !== undefined ? `--guidance-url ${redactUrl(o.guidanceUrl)}` : null,
+    o.guidancePageUrl !== undefined ? `${ENV.guidancePageUrl} ${redactUrl(o.guidancePageUrl)}` : null,
   ].filter(Boolean);
-  return flags.length ? ` (if present), with server flags ${flags.join(', ')}` : '';
+  return flags.length ? ` (if present), with server settings ${flags.join(', ')}` : '';
 }
 
 /**
@@ -34,6 +35,8 @@ export async function reviewFigmaFramePrompt(
     guidance =
       opts.overrides?.guidanceUrl !== undefined
         ? `a shared catalog at ${redactUrl(opts.overrides.guidanceUrl)}`
+        : opts.overrides?.guidancePageUrl !== undefined
+        ? `one page, ${redactUrl(opts.overrides.guidancePageUrl)} (ask it a question with query)`
         : config.guidance?.length
           ? [...new Set(config.guidance.map((g) => `${g.component} (${g.platform})`))].join(', ')
           : '(none configured)';

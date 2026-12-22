@@ -12,6 +12,10 @@ export interface PageSection {
 }
 
 export interface Page {
+  /** The first <h1> in the main content, else in the page, or null. */
+  heading: string | null;
+  /** The document's <title>, or null. */
+  title: string | null;
   sections: PageSection[];
   hasPasswordField: boolean;
 }
@@ -182,7 +186,14 @@ export function readPage(html: string): Page {
   };
 
   if (root) walk(root, false, false);
+  const textOf = (within: Node | undefined, test: (el: Element) => boolean): string | null => {
+    const found = within ? findAll(within, test)[0] : undefined;
+    return (found && lineOf(found, true)) || null;
+  };
+  const isMainHeading = (el: Element) => headingLevel(el) === 1 && !isSkipped(el);
   return {
+    heading: textOf(root, isMainHeading) ?? textOf(document, isMainHeading),
+    title: textOf(findAll(document, (el) => el.tagName === 'head')[0], (el) => el.tagName === 'title'),
     sections: sections.filter((s) => s.blocks.length),
     hasPasswordField: findAll(document, (el) => el.tagName === 'input' && attr(el, 'type') === 'password').length > 0,
   };

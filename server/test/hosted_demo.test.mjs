@@ -168,9 +168,21 @@ test('the setup guide is linked from the landing page and shows the same files a
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
   const own = /## Use your own design system\n[^]*?(?=\n## )/.exec(readme)[0];
   const documented = [...own.matchAll(/```json\n([^]*?)\n```/g)].map((m) => m[1]);
-  const shown = ['mcp-json', 'design-system-json'].map((id) => new RegExp(`<pre id="${id}">([^]*?)</pre>`).exec(html)[1]);
+  const shown = ['one-file-json', 'mcp-json', 'design-system-json'].map((id) => new RegExp(`<pre id="${id}">([^]*?)</pre>`).exec(html)[1]);
   assert.deepEqual(shown, documented);
   shown.forEach((text) => JSON.parse(text));
+  // The one-file setup comes first and names the version it needs. The packaged README must stay true
+  // after release, so it states a minimum version; the public setup guide and root README keep their
+  // pre-release notice until the release.
+  const rootOwn = /## Use your own design system\n[^]*?(?=\n## )/.exec(await readFile(new URL('../../README.md', import.meta.url), 'utf8'))[0];
+  for (const [text, notice] of [[html, 'Requires 0.2.0, pending publication'], [rootOwn, 'Requires 0.2.0, pending publication'], [own, 'Requires version 0.2.0 or later.']]) {
+    const at = (s) => text.indexOf(s);
+    assert.ok(at(notice) > 0 && at(notice) < at('DESIGN_GUIDANCE_PAGE_URL'), notice);
+    assert.ok(at('"@mansi8140/design-system-mcp@0.2.0"') < at('DESIGN_GUIDANCE_PAGE_URL'));
+    assert.ok(at('DESIGN_GUIDANCE_PAGE_URL') < at('design-system-mcp@0.1.0'));
+  }
+  assert.doesNotMatch(readme, /pending publication|not on npm yet|until 0\.2\.0 is published|next release/i);
+  assert.match(own, /Version 0\.1\.0 does not read these `env`\s+(?:> )?settings; with 0\.1\.0, use \[two files\]\(#two-files\)/);
 });
 
 test('the worked example quotes the guide and links to that section', async () => {

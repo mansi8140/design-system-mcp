@@ -27,6 +27,19 @@ function wordsOf(text: string, keepStopwords = false): Map<string, string> {
   return words;
 }
 
+/** The words of a text in order, each with its stem, question and filler words included. */
+export function wordList(text: string): Array<{ word: string; stem: string }> {
+  return [...segmenter.segment(text.normalize('NFKC').toLowerCase())]
+    .filter((s) => s.isWordLike)
+    .map(({ segment }) => ({ word: segment, stem: stem(segment) }));
+}
+
+/** The query's words, without question and filler words, that a text never uses in any form. */
+export function missingWords(query: string, text: string): string[] {
+  const present = wordsOf(text);
+  return [...wordsOf(query)].filter(([s]) => !present.has(s)).map(([, word]) => word);
+}
+
 export interface Match<T> {
   item: T;
   /** Query words found in the item. */

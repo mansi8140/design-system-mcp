@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { GuidanceCatalogDocument, loadConfig, type ConfigSource, type GuidancePage } from '../config.js';
+import { ENV, GuidanceCatalogDocument, loadConfig, type ConfigSource, type GuidancePage } from '../config.js';
 import { ResolveError } from '../shared/errors.js';
 import { fetchHttpsText, redactUrl } from '../shared/fetchUrl.js';
 import { readPage, type PageSection } from './htmlSections.js';
+import { scopePage, type PageQuestion } from './pageScope.js';
 import { search } from './search.js';
 
 /** Longest excerpt, in characters. A longer section is split between paragraphs, never shortened. */
@@ -56,7 +57,29 @@ export interface BundledGuidance {
   pages: BundledPage[];
 }
 
-type ReadablePage = GuidancePage & Partial<Pick<BundledPage, 'read'>>;
+/** The configured page's answer to one question, when a single page is configured by its URL alone. */
+export interface PageGuidance {
+  query: string;
+  component?: string;
+  platform?: string;
+  /** The page read, with its own heading or title. */
+  sources: Array<GuidanceSource & { title?: string }>;
+  count: number;
+  sections: GuidanceSection[];
+  /** Words of the question the page never uses. */
+  notOnPage?: string[];
+  message?: string;
+}
+
+/** A page to read: one listed for a component and platform, or the single configured page, which has neither. */
+interface ReadablePage extends Partial<Pick<BundledPage, 'read'>> {
+  url: string;
+  /** What is read, as named in errors, e.g. "button guidance for web". */
+  what?: string;
+  /** The setting to fix in errors. */
+  setting?: string;
+}
+type ListedPage = GuidancePage & ReadablePage;
 
 interface Chunk {
   path: string[];
@@ -101,7 +124,7 @@ async function fetchGuidanceCatalog(url: string): Promise<GuidancePage[]> {
 }
 
 /** The pages that may be read, and where that list came from: bundled pages, else --guidance-url, else the config file. */
-async function loadPages(opts: ConfigSource | BundledGuidance): Promise<{ pages: ReadablePage[]; listedIn: string }> {
+async function loadPages(opts: ConfigSource | BundledGuidance): Promise<{ pages: ListedPage[]; listedIn: string }> {
   if ('pages' in opts) return { pages: opts.pages, listedIn: opts.name };
   // Read even when the flag replaces its guidance, so a broken config file is reported as it is for every tool.
   const config = await loadConfig(opts);
@@ -113,17 +136,17 @@ async function loadPages(opts: ConfigSource | BundledGuidance): Promise<{ pages:
   if (catalogUrl !== undefined) return { pages: await fetchGuidanceCatalog(catalogUrl), listedIn: redactUrl(catalogUrl) };
   if (config.guidance) return { pages: config.guidance, listedIn: opts.configPath };
   throw new ResolveError(
-    `No guidance pages are configured. Pass --guidance-url https://... to the server, or add ` +
+    `No guidance pages are configured. Pass --guidance-url https://... to the server, set ${ENV.guidancePageUrl} to one page in its environment, or add ` +
       `"guidance": [{ "component": "button", "platform": "web", "url": "https://..." }] to ${opts.configPath}.`,
   );
 }
 
 /** The pages configured for exactly this component and platform. Never falls back to another platform. */
 function selectPages(
-  pages: ReadablePage[],
+  pages: ListedPage[],
   listedIn: string,
   { component, platform }: GuidanceRequest,
-): ReadablePage[] {
+): ListedPage[] {
   const forComponent = pages.filter((p) => key(p.component) === key(component));
   if (!forComponent.length) {
     throw new ResolveError(
@@ -162,12 +185,11 @@ function toChunks(section: PageSection, source: string): Chunk[] {
 }
 
 /** A page's HTML and the URL it came from, without a #fragment. */
-async function loadHtml({ url, component, platform, read }: ReadablePage): Promise<{ body: string; finalUrl: string }> {
-  const what = `${component} guidance for ${platform}`;
+async function loadHtml({ url, what = 'the guidance page', setting = 'the guidance url', read }: ReadablePage): Promise<{ body: string; finalUrl: string }> {
   if (!read) {
     return fetchHttpsText(url, {
       what,
-      key: 'the guidance url',
+      key: setting,
       accept: 'text/html, application/xhtml+xml;q=0.9',
       expected: 'an HTML documentation page',
       html: 'require',
@@ -184,10 +206,17 @@ async function loadHtml({ url, component, platform, read }: ReadablePage): Promi
   }
 }
 
-async function readGuidancePage(page: ReadablePage): Promise<{ source: GuidanceSource; chunks: Chunk[] }> {
+interface ReadPage {
+  source: GuidanceSource;
+  chunks: Chunk[];
+  heading: string | null;
+  title: string | null;
+}
+
+async function readGuidancePage(page: ReadablePage): Promise<ReadPage> {
   const { url } = page;
   const { body, finalUrl } = await loadHtml(page);
-  const { sections, hasPasswordField } = readPage(body);
+  const { sections, hasPasswordField, heading, title } = readPage(body);
   // `url` is fetched as configured; only its redacted form is returned to the client.
   const cited = redactUrl(url);
   const chunks = sections.flatMap((s) => toChunks(s, cited));
@@ -204,7 +233,7 @@ async function readGuidancePage(page: ReadablePage): Promise<{ source: GuidanceS
         `which this server does not run. Configure a page whose HTML contains the text.`,
     );
   }
-  return { source: { url: cited, ...(via ? { redirectedTo: redactUrl(finalUrl) } : {}) }, chunks };
+  return { source: { url: cited, ...(via ? { redirectedTo: redactUrl(finalUrl) } : {}) }, chunks, heading, title };
 }
 
 const toSection = ({ path, text, source }: Chunk, matched?: string[]): GuidanceSection => ({
@@ -221,7 +250,9 @@ const headingsOf = (chunks: Chunk[]): string => unique(chunks.map((c) => c.path.
 export async function getDesignGuidance(request: GuidanceRequest, opts: ConfigSource | BundledGuidance): Promise<Guidance> {
   const { pages: available, listedIn } = await loadPages(opts);
   const pages = selectPages(available, listedIn, request);
-  const results = await Promise.allSettled(pages.map(readGuidancePage));
+  const results = await Promise.allSettled(
+    pages.map((p) => readGuidancePage({ ...p, what: `${p.component} guidance for ${p.platform}` })),
+  );
   const read = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   const problems = results.flatMap((r) => (r.status === 'rejected' ? [(r.reason as Error).message] : []));
   if (!read.length) throw new ResolveError(problems.join('\n'));
@@ -261,5 +292,36 @@ export async function getDesignGuidance(request: GuidanceRequest, opts: ConfigSo
     count: sections.length,
     sections,
     ...(messages.length ? { message: messages.join('\n') } : {}),
+  };
+}
+
+/**
+ * Excerpts from the one configured page that bear on a question. The page's component and platform are not
+ * configured, so a question about another one gets no excerpts instead of the nearest match (see pageScope.ts).
+ */
+export async function askGuidancePage(question: PageQuestion, pageUrl: string): Promise<PageGuidance> {
+  const query = question.query.trim();
+  const { source, chunks, heading, title } = await readGuidancePage({ url: pageUrl, setting: ENV.guidancePageUrl });
+  const scope = scopePage({ heading, title, sections: chunks }, { ...question, query });
+  const matches = search(scope.sections, query, scope.subject);
+  const messages = [...scope.notes];
+  if (!matches.length) {
+    if (scope.sections.length) messages.unshift('No section of the configured page matches the question.');
+    messages.push(
+      `The configured guidance does not establish an answer; say so instead of answering from another source as if it did. ` +
+        `Sections on the page: ${headingsOf(chunks) || '(no headings)'}.`,
+    );
+  } else if (matches.length > MAX_MATCHES) {
+    messages.push(`Showing the best ${MAX_MATCHES} of ${matches.length} matches. Use a more specific question to narrow them.`);
+  }
+  return {
+    query,
+    ...(question.component ? { component: question.component } : {}),
+    ...(question.platform ? { platform: question.platform } : {}),
+    sources: [{ ...source, ...(scope.pageName ? { title: scope.pageName } : {}) }],
+    count: Math.min(matches.length, MAX_MATCHES),
+    sections: matches.slice(0, MAX_MATCHES).map((m) => toSection(m.item, m.matched)),
+    ...(scope.notOnPage.length ? { notOnPage: scope.notOnPage } : {}),
+    ...(messages.length ? { message: messages.join(' ') } : {}),
   };
 }

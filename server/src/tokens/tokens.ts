@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { loadConfig, type ConfigSource, type TokenSources } from '../config.js';
+import { ENV, loadConfig, type ConfigSource, type TokenSources } from '../config.js';
 import { parseDesignMd } from './designMd.js';
 import { fetchHttpsText, redactUrl } from '../shared/fetchUrl.js';
 import { ResolveError } from '../shared/errors.js';
@@ -143,7 +143,7 @@ async function loadUrl(url: string, opts: Opts, out: Map<string, TokenEntry>): P
     ? { body: await opts.hosted.read(url), contentType: 'application/json', finalUrl: url }
     : await fetchHttpsText(url, {
         what: 'design tokens',
-        key: 'tokens.url',
+        key: opts.overrides?.names?.tokensUrl ?? 'tokens.url',
         accept: 'application/json, text/markdown;q=0.9, text/plain;q=0.8',
         expected: 'design-token JSON or a Markdown design guide',
       });
@@ -160,7 +160,7 @@ async function loadUrl(url: string, opts: Opts, out: Map<string, TokenEntry>): P
     } catch {
       throw new ResolveError(
         `${redactUrl(url)} returned Content-Type ${contentType}, which is not a supported token format. ` +
-          'tokens.url must return W3C design-token JSON or a Markdown design guide (.md).',
+          `${opts.overrides?.names?.tokensUrl ?? 'tokens.url'} must return W3C design-token JSON or a Markdown design guide (.md).`,
       );
     }
   }
@@ -181,7 +181,7 @@ async function loadConfigured(opts: Opts) {
   const config = await loadConfig(opts);
   if (!config.tokens) {
     throw new ResolveError(
-      `No token source is configured. Pass --tokens-url https://... to the server, or add ` +
+      `No token source is configured. Pass --tokens-url https://... to the server, set ${ENV.tokensUrl} in its environment, or add ` +
         `"tokens": { "files": ["path/to/tokens.json"] } or "tokens": { "url": "https://..." } to ${opts.configPath}.`,
     );
   }

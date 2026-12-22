@@ -36,10 +36,58 @@ The answer should link to the [Fernhollow button guide](https://design-system-mc
 ## Use your own design system
 
 The public demo only serves Fernhollow. To use your own design system, run the
-published npm package,
-[`@mansi8140/design-system-mcp@0.1.0`](https://www.npmjs.com/package/@mansi8140/design-system-mcp/v/0.1.0),
-which reads your project: its configuration and the UI library installed in its
-`node_modules`. You need Node.js 20 or later.
+npm package,
+[`@mansi8140/design-system-mcp`](https://www.npmjs.com/package/@mansi8140/design-system-mcp),
+which runs on your computer and reads the UI library installed in your project. You need
+Node.js 20 or later.
+
+### One file
+
+> **Requires 0.2.0, pending publication.** Version 0.2.0 is not on npm yet, and the
+> published 0.1.0 does not read these `env` settings. Until 0.2.0 is published, use
+> [two files](#two-files).
+
+Save this as `.mcp.json` in your project's root folder, next to its `package.json`, and
+change the three values in `env`:
+
+```json
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@mansi8140/design-system-mcp@0.2.0"],
+      "env": {
+        "DESIGN_GUIDANCE_PAGE_URL": "https://design.example.com/components/button",
+        "DESIGN_TOKENS_URL": "https://design.example.com/tokens.json",
+        "DESIGN_COMPONENT_LIBRARY": "@company/ui"
+      }
+    }
+  }
+}
+```
+
+| Value | What to put there |
+|---|---|
+| `DESIGN_GUIDANCE_PAGE_URL` | The address of one page in your design documentation, such as your Button page. Only that page is read, not the rest of the site. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript. |
+| `DESIGN_TOKENS_URL` | The HTTPS address of your token file itself (W3C design-token JSON or a DESIGN.md guide), not a page about tokens. |
+| `DESIGN_COMPONENT_LIBRARY` | The npm package name of your UI library. Install it in this project yourself; the server reports the version it finds there. |
+
+Each value is optional: leave out a line you don't need. Start your MCP client from the
+project's root folder, because the server looks for the library there. In Claude Code, run
+`claude` in that folder, approve the `design-system` server, and ask:
+
+> When should a button be primary, and which props does our Button accept? Cite the sources.
+
+The page counts as evidence only for what its title and headings cover. Ask a Button page
+about date pickers, or a page that never mentions iOS about iOS, and the answer should be
+that your guidance doesn't say. For the exact rules, see the [reference](docs/reference.md#environment-variables).
+
+### Two files
+
+Works with the published 0.1.0 and later. Use it when you have several guidance pages, one for each
+component and platform, or need other settings such as local token files, Storybook links
+or named intents.
 
 Put both files in your project's root folder, next to its `package.json`.
 

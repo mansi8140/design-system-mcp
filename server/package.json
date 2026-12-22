@@ -1,6 +1,6 @@
 {
   "name": "@mansi8140/design-system-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that gives coding agents a project's real design system: its design tokens (W3C token JSON or DESIGN.md guides, from files or a URL) and the components of its installed UI library, with exact versions and imports.",
   "keywords": [
     "mcp",

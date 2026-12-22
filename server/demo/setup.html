@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Use your own design system – setup guide</title>
-<meta name="description" content="Connect Claude Code to your team's UI library and design guidance with two small config files.">
+<meta name="description" content="Connect Claude Code to your team's UI library and design guidance with one config file.">
 <meta property="og:title" content="Use your own design system – setup guide">
-<meta property="og:description" content="Connect Claude Code to your team's UI library and design guidance with two small config files.">
+<meta property="og:description" content="Connect Claude Code to your team's UI library and design guidance with one config file.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{BASE_URL}}/setup">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5c46'/%3E%3Cpath d='M11 25V8h11M11 16h9' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
@@ -39,10 +39,11 @@
   .values { margin: 1.5rem 0; }
   .values dt { font-weight: 700; }
   .values dd { margin: 0 0 1rem; }
+  .notice { margin: 0 0 1.25rem; padding: 1rem 1.25rem; border-radius: 12px; background: var(--stage); }
   .optional { margin: 2rem 0 0; padding: 1.25rem 1.375rem; border-radius: 12px; background: var(--stage); }
   .optional h3 { margin-top: 0; }
   .optional .code { margin: 0; }
-  .ask { margin: .375rem 0 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.45; }
+  .ask { margin: .375rem 0 1rem; font-size: 1.1875rem; font-weight: 600; line-height: 1.45; }
   @media (min-width: 44rem) { .which { grid-template-columns: 1fr 1fr; } }
   @media (min-width: 62rem) {
     .layout { grid-template-columns: 15rem minmax(0, 45rem); }
@@ -64,18 +65,19 @@
 <main class="wrap layout">
   <div class="intro">
     <h1>Use your own design system</h1>
-    <p class="lede">Add two small files to your project, and Claude Code can answer from your team's UI library and design guidance.</p>
+    <p class="lede">Add one file to your project, and Claude Code can answer from your team's UI library and design guidance.</p>
 
     <dl class="which">
       <div><dt>The hosted demo</dt>
       <dd><code>{{BASE_URL}}/mcp</code> always answers from Fernhollow, a fictional design system. Giving it a link to your docs doesn't change that. <a href="/">Back to the demo</a></dd></div>
       <div><dt>Your own design system</dt>
-      <dd>Use the <a href="https://www.npmjs.com/package/@mansi8140/design-system-mcp/v/0.1.0">published npm package</a> with config files in your project. It runs on your computer and reads the library installed there. You don't need the demo URL.</dd></div>
+      <dd>Use the <a href="https://www.npmjs.com/package/@mansi8140/design-system-mcp">npm package</a> with a config file in your project. It runs on your computer and reads the library installed there. You don't need the demo URL.</dd></div>
     </dl>
   </div>
   <nav class="toc" aria-label="On this page">
     <ol>
-      <li><a href="#set-up">Set it up for your team</a>
+      <li><a href="#one-file">Set it up with one file</a></li>
+      <li><a href="#set-up">Set it up with two files</a>
         <ol>
           <li><a href="#start-server">Add .mcp.json</a></li>
           <li><a href="#choose-sources">Add design-system.json</a></li>
@@ -86,8 +88,40 @@
     </ol>
   </nav>
   <article>
-    <h2 id="set-up">Set it up for your team</h2>
-    <p>For the first developer or design-system lead. You need:</p>
+    <h2 id="one-file">Set it up with one file</h2>
+    <p class="notice"><strong>Requires 0.2.0, pending publication.</strong> Version 0.2.0 is not on npm yet, and the published 0.1.0 does not read these <code>env</code> settings. Until 0.2.0 is published, <a href="#set-up">use two files</a>.</p>
+    <p>You need Node.js 20 or later, and your UI library installed in the project. Copy this file and change the three values in <code>env</code>.</p>
+      <div class="code copy-group">
+        <div class="bar"><span><strong class="filename">.mcp.json</strong><span class="where">Save in your project's root folder, next to package.json</span></span><span role="status"></span><button class="btn main" type="button" data-copy="one-file-json">Copy .mcp.json</button></div>
+        <div class="scroller" tabindex="0" role="region" aria-label="One-file .mcp.json contents"><pre id="one-file-json">{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@mansi8140/design-system-mcp@0.2.0"],
+      "env": {
+        "DESIGN_GUIDANCE_PAGE_URL": "https://design.example.com/components/button",
+        "DESIGN_TOKENS_URL": "https://design.example.com/tokens.json",
+        "DESIGN_COMPONENT_LIBRARY": "@company/ui"
+      }
+    }
+  }
+}</pre></div>
+      </div>
+    <dl class="values">
+      <dt><code>DESIGN_GUIDANCE_PAGE_URL</code></dt>
+      <dd>The address of one page in your design documentation, such as your Button page. Only that page is read. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript.</dd>
+      <dt><code>DESIGN_TOKENS_URL</code></dt>
+      <dd>The HTTPS address of your token file itself, not a page about tokens.</dd>
+      <dt><code>DESIGN_COMPONENT_LIBRARY</code></dt>
+      <dd>The npm package name of your UI library. Install it in this project yourself. The server reports the version it finds there.</dd>
+    </dl>
+    <p>Each value is optional, so leave out a line you don't need. Then run <code>claude</code> in the project's root folder, because the server looks for your library there. Approve the <code>design-system</code> server and ask:</p>
+    <p class="ask">When should a button be primary, and which props does our Button accept? Cite the sources.</p>
+    <p>If your page doesn't cover a question, the answer should say so. A Button page is not used to answer questions about other components, or about a platform it never mentions.</p>
+
+    <h2 id="set-up">Set it up with two files</h2>
+    <p>Works with the published 0.1.0 and later. Choose this if you have several guidance pages, one for each component and platform, or need more settings. You need:</p>
     <ul>
       <li>Node.js 20 or later, and Claude Code</li>
       <li>a project with your UI library installed from npm</li>
@@ -141,7 +175,7 @@
     <p>Follow the steps in the next section to check the setup. When it works, commit both files so your teammates get them.</p>
 
     <h2 id="join">Use your team's setup</h2>
-    <p>For the next developer. Your team has already put <code>.mcp.json</code> and <code>design-system.json</code> in the project, so there are no files to create. You need Node.js 20 or later, and Claude Code.</p>
+    <p>For the next developer. Your team has already put <code>.mcp.json</code> in the project, with <code>design-system.json</code> if you use two files, so there are no files to create. You need Node.js 20 or later, and Claude Code.</p>
     <ol>
       <li>Get the latest version of the project and open a terminal in its root folder, the one with <code>.mcp.json</code>.</li>
       <li>Install the project's dependencies the way you normally do, such as <code>npm install</code>. The server reads your UI library from there.</li>

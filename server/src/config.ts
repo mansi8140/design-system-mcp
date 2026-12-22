@@ -108,7 +108,7 @@ export type DesignSystemConfig = z.infer<typeof DesignSystemConfig>;
  * Reads the project's mapping file. Read on every call so edits to the
  * mapping take effect without restarting the server.
  */
-/** Settings given as command-line flags. Each one replaces only its own setting from the config file. */
+/** Settings given as command-line flags or environment variables. Each one replaces only its own setting from the config file. */
 export interface ConfigOverrides {
   /** --tokens-url: replaces "tokens". */
   tokensUrl?: string;
@@ -116,6 +116,39 @@ export interface ConfigOverrides {
   library?: string;
   /** --guidance-url: replaces "guidance" with a shared catalog, fetched when guidance is asked for. */
   guidanceUrl?: string;
+  /** DESIGN_GUIDANCE_PAGE_URL: replaces "guidance" with one documentation page, asked by question alone. */
+  guidancePageUrl?: string;
+  /** What to call a setting in messages, when it came from an environment variable and not a flag. */
+  names?: { tokensUrl?: string; library?: string };
+}
+
+/** Environment variables an MCP client can set in its "env" block. Each is optional and sets one source. */
+export const ENV = {
+  guidancePageUrl: 'DESIGN_GUIDANCE_PAGE_URL',
+  tokensUrl: 'DESIGN_TOKENS_URL',
+  library: 'DESIGN_COMPONENT_LIBRARY',
+} as const;
+
+/**
+ * Adds the environment's settings to the flags. A flag wins over the variable for the same source, and
+ * either wins over the config file. An empty variable counts as not set.
+ */
+export function withEnvironment(flags: ConfigOverrides, env: Record<string, string | undefined>): ConfigOverrides {
+  const read = (name: string) => env[name]?.trim() || undefined;
+  const tokensUrl = flags.tokensUrl === undefined ? read(ENV.tokensUrl) : undefined;
+  const library = flags.library === undefined ? read(ENV.library) : undefined;
+  // Both replace the same source: --guidance-url with a catalog, the variable with a page.
+  const guidancePageUrl = flags.guidanceUrl === undefined ? read(ENV.guidancePageUrl) : undefined;
+  return {
+    ...flags,
+    ...(tokensUrl !== undefined ? { tokensUrl } : {}),
+    ...(library !== undefined ? { library } : {}),
+    ...(guidancePageUrl !== undefined ? { guidancePageUrl } : {}),
+    names: {
+      ...(tokensUrl !== undefined ? { tokensUrl: ENV.tokensUrl } : {}),
+      ...(library !== undefined ? { library: ENV.library } : {}),
+    },
+  };
 }
 
 /**
@@ -143,7 +176,7 @@ export interface ConfigSource {
 }
 
 const hasOverrides = (o: ConfigOverrides | undefined): o is ConfigOverrides =>
-  !!o && (o.tokensUrl !== undefined || o.library !== undefined || o.guidanceUrl !== undefined);
+  !!o && (o.tokensUrl !== undefined || o.library !== undefined || o.guidanceUrl !== undefined || o.guidancePageUrl !== undefined);
 
 /** Applies flags to a config object, before validation, so flags are checked by the same schema as the file. */
 function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Record<string, unknown> {
@@ -151,38 +184,40 @@ function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Reco
     ...json,
     ...(o.tokensUrl !== undefined ? { tokens: { url: o.tokensUrl } } : {}),
     ...(o.library !== undefined ? { library: o.library } : {}),
-    // The catalog is remote, so it is read by guidance.ts; here the file's own list is only set aside.
-    ...(o.guidanceUrl !== undefined ? { guidance: undefined } : {}),
+    // The catalog or page is remote, so it is read by guidance.ts; here the file's own list is only set aside.
+    ...(o.guidanceUrl !== undefined || o.guidancePageUrl !== undefined ? { guidance: undefined } : {}),
   };
 }
 
 function describeFlags(o: ConfigOverrides): string {
   return [
-    o.tokensUrl !== undefined ? '--tokens-url' : null,
-    o.library !== undefined ? '--library' : null,
+    o.tokensUrl !== undefined ? (o.names?.tokensUrl ?? '--tokens-url') : null,
+    o.library !== undefined ? (o.names?.library ?? '--library') : null,
     o.guidanceUrl !== undefined ? '--guidance-url' : null,
+    o.guidancePageUrl !== undefined ? ENV.guidancePageUrl : null,
   ]
     .filter(Boolean)
     .join(' and ');
 }
 
 /**
- * Checks the flags on their own, so a bad flag stops the server at startup with
- * a message naming the flag, instead of failing every tool call later.
+ * Checks the flags and variables on their own, so a bad one stops the server at startup with
+ * a message naming it, instead of failing every tool call later.
  */
 export function validateOverrides(o: ConfigOverrides): string | null {
   const parsed = DesignSystemConfig.safeParse(applyOverrides({}, o));
   const guidanceUrl = httpsUrl('--guidance-url').optional().safeParse(o.guidanceUrl);
-  const issues = [...(parsed.error?.issues ?? []), ...(guidanceUrl.error?.issues ?? [])];
+  const pageUrl = httpsUrl(ENV.guidancePageUrl).optional().safeParse(o.guidancePageUrl);
+  const issues = [...(parsed.error?.issues ?? []), ...(guidanceUrl.error?.issues ?? []), ...(pageUrl.error?.issues ?? [])];
+  const tokensName = o.names?.tokensUrl ?? '--tokens-url';
+  const libraryName = o.names?.library ?? '--library';
   if (!issues.length) return null;
   return issues
     .map((issue) => {
-      const flag = issue.path[0] === 'tokens' ? '--tokens-url' : issue.path[0] === 'library' ? '--library' : null;
-      const message =
-        flag === '--library'
-          ? '--library must be an npm package name installed in the project, such as "@mantine/core"'
-          : issue.message.replace('tokens.url', '--tokens-url');
-      return flag ? message : issue.message;
+      if (issue.path[0] === 'library') {
+        return `${libraryName} must be an npm package name installed in the project, such as "@mantine/core"`;
+      }
+      return issue.path[0] === 'tokens' ? issue.message.replace('tokens.url', tokensName) : issue.message;
     })
     .join('; ');
 }
@@ -204,7 +239,8 @@ export async function loadConfig(source: ConfigSource): Promise<DesignSystemConf
     if (!missing || !hasOverrides(overrides)) {
       throw new Error(
         `Could not read design system config at ${configPath}: ${(err as Error).message}` +
-          (missing ? '. Create it, or pass --tokens-url, --library and/or --guidance-url to the server instead.' : ''),
+          (missing ? `. Create it, or pass --tokens-url, --library and/or --guidance-url to the server, or set ${ENV.tokensUrl}, ` +
+              `${ENV.library} and/or ${ENV.guidancePageUrl} in its environment instead.` : ''),
       );
     }
   }
@@ -221,7 +257,7 @@ export async function loadConfig(source: ConfigSource): Promise<DesignSystemConf
   const parsed = DesignSystemConfig.safeParse(json);
   if (!parsed.success) {
     const where =
-      raw === undefined ? `The ${describeFlags(overrides!)} flag settings are` : `${configPath} is`;
+      raw === undefined ? `The ${describeFlags(overrides!)} settings are` : `${configPath} is`;
     throw new Error(`${where} invalid: ${z.prettifyError(parsed.error)}`);
   }
   return parsed.data;
