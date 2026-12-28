@@ -13,7 +13,7 @@ Fluent UI React package. [`design-system.json`](design-system.json) sets up both
 
 ## Start it
 
-From the repository root, build the server once (Node.js 20 or later):
+From the repository root, build the server once (Node.js 22.12 or later):
 
 ```sh
 (cd server && npm ci && npm run build)

@@ -62,15 +62,22 @@ The public demo only serves Fernhollow. To use your own design system, run the
 npm package,
 [`@mansi8140/design-system-mcp`](https://www.npmjs.com/package/@mansi8140/design-system-mcp),
 which runs on your computer and reads the UI library installed in your project. You need
-Node.js 20 or later.
+**Node.js 22.12 or later**. (Version 0.2.0 declares Node 20, but on Node 20 some npm
+versions install a dependency that requires 22.12.)
+
+| What you want | Which build has it | Setup |
+|---|---|---|
+| Guidance from one page, a token file by URL, components from the UI library you name | **npm 0.2.0** | [One file](#one-file) |
+| Guidance from several pages you list, local token files, Storybook links, named intents | **npm 0.2.0** | [Two files](#two-files) |
+| Guidance found from your documentation's homepage (`DESIGN_DOCS_URL`) | **Unreleased build** | [One design-system URL](https://github.com/mansi8140/design-system-mcp#unreleased-one-design-system-url) |
+| Components looked up from your code's own imports, with no library setting | **Unreleased build** | [No library name](https://github.com/mansi8140/design-system-mcp#unreleased-no-library-name-for-code-that-imports-it) |
 
 ### One file
 
-> **Requires version 0.2.0 or later.** Version 0.1.0 does not read these `env`
-> settings; with 0.1.0, use [two files](#two-files).
+> **Works with npm 0.2.0.** Version 0.1.0 does not read these `env` settings.
 
-Save this as `.mcp.json` in your project's root folder, next to its `package.json`, and
-change the three values in `env`:
+Save this as `.mcp.json` in your project's root folder, next to its `package.json`. It works as
+is in a project that has Microsoft's Fluent library installed; change the values in `env` to your own:
 
 ```json
 {
@@ -80,9 +87,8 @@ change the three values in `env`:
       "command": "npx",
       "args": ["-y", "@mansi8140/design-system-mcp@0.2.0"],
       "env": {
-        "DESIGN_GUIDANCE_PAGE_URL": "https://design.example.com/components/button",
-        "DESIGN_TOKENS_URL": "https://design.example.com/tokens.json",
-        "DESIGN_COMPONENT_LIBRARY": "@company/ui"
+        "DESIGN_GUIDANCE_PAGE_URL": "https://fluent2.microsoft.design/components/web/react/core/button/usage",
+        "DESIGN_COMPONENT_LIBRARY": "@fluentui/react-components"
       }
     }
   }
@@ -92,8 +98,8 @@ change the three values in `env`:
 | Value | What to put there |
 |---|---|
 | `DESIGN_GUIDANCE_PAGE_URL` | The address of one page in your design documentation, such as your Button page. Only that page is read, not the rest of the site. It must be an HTTPS page that opens without signing in and has its text in the HTML, not added by JavaScript. |
-| `DESIGN_TOKENS_URL` | The HTTPS address of your token file itself (W3C design-token JSON or a DESIGN.md guide), not a page about tokens. |
 | `DESIGN_COMPONENT_LIBRARY` | The npm package name of your UI library. Install it in this project yourself; the server reports the version it finds there. |
+| `DESIGN_TOKENS_URL` | Not in the example; add it if you have one. The HTTPS address of your token file itself (W3C design-token JSON or a DESIGN.md guide), not a page about tokens. |
 
 Each value is optional: leave out a line you don't need. Start your MCP client from the
 project's root folder, because the server looks for the library there. In Claude Code, run
@@ -107,9 +113,10 @@ that your guidance doesn't say. For the exact rules, see the [reference](https:/
 
 ### Two files
 
-Works with 0.1.0 and later. Use it when you have several guidance pages, one for each
-component and platform, or need other settings such as local token files, Storybook links
-or named intents.
+> **Works with npm 0.2.0**, and with 0.1.0.
+
+Use it when you have several guidance pages, one for each component and platform, or need other
+settings such as local token files, Storybook links or named intents.
 
 Put both files in your project's root folder, next to its `package.json`.
 
@@ -122,7 +129,7 @@ add the `design-system` entry to its `mcpServers`.
     "design-system": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@mansi8140/design-system-mcp@0.1.0"]
+      "args": ["-y", "@mansi8140/design-system-mcp@0.2.0"]
     }
   }
 }
@@ -210,11 +217,11 @@ Version 0.2.0 and later also read `DESIGN_GUIDANCE_PAGE_URL`, `DESIGN_TOKENS_URL
 source, a flag wins over a variable, and a variable over the config file.
 `--guidance-url` is a list of pages; `DESIGN_GUIDANCE_PAGE_URL` is one page.
 
-**Unreleased, in the repository's source only:** `DESIGN_DOCS_URL` takes the address of a whole
+**Unreleased build only, not npm 0.2.0:** `DESIGN_DOCS_URL` takes the address of a whole
 design system and finds the relevant pages for each question, running their JavaScript if
 needed. An exact `DESIGN_GUIDANCE_PAGE_URL` wins over it. See
 [one design-system URL](https://github.com/mansi8140/design-system-mcp#unreleased-one-design-system-url).
-Also unreleased: a component your code imports can be looked up without `DESIGN_COMPONENT_LIBRARY`. See
+Also only in the unreleased build: a component your code imports can be looked up without `DESIGN_COMPONENT_LIBRARY`. See
 [no library name](https://github.com/mansi8140/design-system-mcp#unreleased-no-library-name-for-code-that-imports-it).
 
 | Option | Meaning |

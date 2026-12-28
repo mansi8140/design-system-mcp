@@ -1,5 +1,5 @@
 import { redactUrl } from '../shared/fetchUrl.js';
-import { asksAboutChanges, chunkPlatforms, componentsNamed, EVERYDAY, isChangeHistory, isNamed, questionTerms, rankEvidence, supporting, type Evidence, type SiteChunk } from './docsSearch.js';
+import { asksAboutChanges, chunkPlatforms, componentsNamed, EVERYDAY, isChangeHistory, isNamed, questionTerms, rankEvidence, supporting, usesWordsOf, type Evidence, type SiteChunk } from './docsSearch.js';
 import { chunksOf, MAX_PAGES, wordsInPath, type DocsSite, type SitePage, type SiteReading } from './docsSite.js';
 import { toSection, type GuidanceSection } from './guidance.js';
 import { componentsIn, platformArgument, platformsIn, type PageQuestion } from './pageScope.js';
@@ -45,6 +45,7 @@ export interface SiteGuidance {
 }
 
 const list = (names: Iterable<string>): string => [...new Set(names)].join(', ');
+const inWords = (names: string[], type: 'conjunction' | 'disjunction'): string => new Intl.ListFormat('en', { type }).format(names);
 
 /** The best excerpts, from a few pages and not only the best one, best page first. */
 function select(evidence: Evidence[]): Evidence[] {
@@ -119,7 +120,10 @@ export async function askDocsSite({ query, component, platform }: PageQuestion, 
   const mentions = (key: string, words: string, text: string) =>
     componentsIn(text).has(key) || (component === words && text.toLowerCase().includes(key));
   const textOf = (c: SiteChunk) => [c.pageName, ...c.path, c.text].join('\n');
-  const absent = [...named].filter(([key, words]) => !chunksOf(pages).some((c) => mentions(key, words, textOf(c)))).map(([, words]) => words);
+  const unnamed = [...named].filter(([key, words]) => !chunksOf(pages).some((c) => mentions(key, words, textOf(c)))).map(([, words]) => words);
+  // In a question, a name can be plain words: "after a file upload fails" is answered by "when a file fails to upload".
+  const reworded = component ? [] : unnamed.filter((words) => chunks.some((c) => usesWordsOf(words, c.text)));
+  const absent = unnamed.filter((words) => !reworded.includes(words));
 
   const entryPage = pages.findIndex((p) => redactUrl(p.url.href) === redactUrl(site.scope.entry.href));
   // Platforms are handled above; a page for iOS need not repeat the word in each section.
@@ -150,6 +154,7 @@ export async function askDocsSite({ query, component, platform }: PageQuestion, 
 
   if (chosen.length) {
     if (absent.length) notes.push(`No page read mentions ${list(absent)}; the excerpts do not cover that part.`);
+    if (reworded.length) notes.push(`No page read names ${list(reworded)}, but some use those words in one sentence. Check that the excerpts are about it.`);
     if (asked.length && !chosen.some((e) => chunkPlatforms(e.chunk).length)) {
       notes.push(`The pages cited do not say which platform they are for, so nothing here is specific to ${list(asked)}.`);
     }
@@ -159,10 +164,17 @@ export async function askDocsSite({ query, component, platform }: PageQuestion, 
     }
     const missing = terms.filter((t) => !chosen.some((e) => e.matched.includes(t.word))).map((t) => t.word);
     if (missing.length) notes.push(`The excerpts do not mention: ${missing.join(', ')}. If the answer depends on that, the documentation read does not establish it.`);
+    const onlyNamed = terms.filter((t) => !missing.includes(t.word) && !chosen.some((e) => e.matched.includes(t.word) && !e.onlyNamed.includes(t.word))).map((t) => t.word);
+    if (onlyNamed.length) {
+      notes.push(`The excerpts have these words only as names in a list: ${onlyNamed.join(', ')}. A name does not say when or how to do something; if the answer depends on that, the documentation read does not establish it.`);
+    }
   } else {
     if (absent.length) notes.push(`No page read mentions ${list(absent)}.`);
-    const others = new Set(rankEvidence(chunksOf(pages), terms).flatMap((e) => chunkPlatforms(e.chunk)));
-    if (asked.length && others.size) notes.push(`Matching guidance was found only for ${list(others)}, which is not evidence for ${list(asked)}.`);
+    // A page for the platform asked about can share words with the question and still not answer it.
+    const others = [...new Set(rankEvidence(chunksOf(pages), terms).flatMap((e) => chunkPlatforms(e.chunk)))].filter((p) => !asked.includes(p));
+    if (asked.length && others.length) {
+      notes.push(`The pages checked provided ${inWords(others, 'conjunction')} guidance. I couldn’t find ${inWords(asked, 'disjunction')} guidance in those pages.`);
+    }
     notes.push(
       `Insufficient evidence: ${pages.length} pages under ${site.scope.shown} were searched (listed in searched.pagesRead) and none establishes an answer. ` +
         'The search compares words, so if the title of a listed page fits, ask once more using its words. ' +

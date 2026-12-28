@@ -131,6 +131,8 @@ export interface Evidence {
   score: number;
   /** The question's words found, by themselves or as a related word. */
   matched: string[];
+  /** Those of them that are only names in a list, such as an icon's. A name says nothing about when or how. */
+  onlyNamed: string[];
 }
 
 /** Headings of change logs. A bare "history" is not one: "Order history" can be a pattern. */
@@ -201,7 +203,8 @@ function scoreChunks(chunks: SiteChunk[], terms: Term[]): Array<Evidence & { cov
       const best = parts
         .map((part) => scorePart(terms, weights, parts.length > 1 ? wordsOf(part) : text, heading, inOrder))
         .reduce((a, b) => (b.score > a.score ? b : a));
-      return { chunk, matched: best.matched, score: isReference(chunk) ? best.score * REFERENCE_VALUE : best.score, coverage: best.covered / total };
+      const onlyNamed = parts.length > 1 ? terms.filter((t) => best.matched.includes(t.word) && !value(t, heading)).map((t) => t.word) : [];
+      return { chunk, matched: best.matched, onlyNamed, score: isReference(chunk) ? best.score * REFERENCE_VALUE : best.score, coverage: best.covered / total };
     })
     .filter((e) => e.matched.length > 0)
     .sort((a, b) => b.score - a.score);
@@ -222,6 +225,12 @@ function scorePart(terms: Term[], weights: number[], text: Map<string, string>, 
     score += weights[i] * Math.max(inText, inHeading * HEADING_VALUE);
   });
   return { matched, covered, score };
+}
+
+/** True if one sentence has every word of a name of several words: "a file fails to upload" for "file upload". */
+export function usesWordsOf(name: string, text: string): boolean {
+  const wanted = [...wordsOf(name).keys()];
+  return wanted.length > 1 && [...sentences.segment(text)].map(({ segment }) => wordsOf(segment)).some((words) => wanted.every((s) => words.has(s)));
 }
 
 /** The components some guidance refers to, most mentioned first: name as compared → name as written. */
@@ -249,8 +258,8 @@ export function supporting(guidance: Evidence[], ofComponent: SiteChunk[], terms
     .map((chunk) => {
       const own = chunk.path.at(-1) ?? '';
       const referred = own !== chunk.pageName && [...wordsOf(own).keys()].some((s) => said.has(s));
-      const { score = 0, matched = [] } = scored.get(chunk) ?? {};
-      return { chunk, matched, score, referred };
+      const { score = 0, matched = [], onlyNamed = [] } = scored.get(chunk) ?? {};
+      return { chunk, matched, onlyNamed, score, referred };
     })
     .filter((e) => e.referred || e.matched.length >= 2)
     .sort((a, b) => Number(b.referred) - Number(a.referred) || b.score - a.score);

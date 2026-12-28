@@ -141,7 +141,7 @@ that is not installed). If nothing is configured (for example only a token URL),
 
 ### `get_component_props`
 
-Unreleased: both tools can also start [from your code](#components-from-your-code).
+Unreleased build only, not npm 0.2.0: both tools can also start [from your code](#components-from-your-code).
 
 Input: the same intent or component name as `resolve_component`, and optionally
 the props to ask about:
@@ -346,7 +346,8 @@ are the exception: they are kept for 10 minutes.
 
 ### Environment variables
 
-Require 0.2.0, pending publication; the published 0.1.0 ignores them. They are meant for the
+These work with npm 0.2.0, except `DESIGN_DOCS_URL`, which only the unreleased build reads. Version 0.1.0
+ignores them all. They are meant for the
 `env` block of an MCP client's config, so one `.mcp.json` is the whole setup; see
 [One file](../README.md#one-file), whose example runs
 `npx -y @mansi8140/design-system-mcp@0.2.0`. Each is optional, and an empty value counts as not set.
@@ -354,7 +355,7 @@ Require 0.2.0, pending publication; the published 0.1.0 ignores them. They are m
 | Variable | Meaning |
 |---|---|
 | `DESIGN_GUIDANCE_PAGE_URL` | One [supported documentation page](#design-guidance). It is not a catalog, and no other page is read. |
-| `DESIGN_DOCS_URL` | **Unreleased.** Where a design system's documentation starts. Relevant pages are found from there: see [Searching a whole design system](#searching-a-whole-design-system). |
+| `DESIGN_DOCS_URL` | **Unreleased build only.** Where a design system's documentation starts. Relevant pages are found from there: see [Searching a whole design system](#searching-a-whole-design-system). |
 | `DESIGN_TOKENS_URL` | The same as `--tokens-url`. |
 | `DESIGN_COMPONENT_LIBRARY` | The same as `--library`: a package already installed in the project. |
 
@@ -380,7 +381,7 @@ with the component's name usually helps. Excerpts are still candidates for the a
 
 ### Searching a whole design system
 
-> **Unreleased.** `DESIGN_DOCS_URL` is in the source after 0.2.0 and in no published version.
+> **Unreleased build only.** npm 0.2.0 ignores `DESIGN_DOCS_URL`.
 > The [README](../README.md#unreleased-one-design-system-url) has the configuration to copy.
 
 With `DESIGN_DOCS_URL`, `get_design_guidance` needs only the question. `component` and `platform`
@@ -437,7 +438,10 @@ matches a usage question, `message` says so.
 **How a question is matched.** A question can set the scene first: "Our signup form lists eight interests. Which
 control should we use?" Scene words that no page read uses, such as "signup", don't count against a match, unless the thing
 asked for isn't found either. In a long list of names, such as an icon library, words must be in the same name to
-count together. After "which" or "how", a single mention of the thing asked for, outside a heading, counts half.
+count together, and a word found only as such a name is reported in `message`: a name doesn't say when or how to do something. After "which" or "how", a single mention of the thing asked for, outside a heading, counts half.
+
+A component named in the question, such as "file upload", must be mentioned by a page read, or nothing is returned. A name of several words
+also counts when one sentence has all of them ("when a file fails to upload"), and `message` says so. With the `component` input, only the name itself counts.
 
 **What it can miss:**
 
@@ -458,7 +462,7 @@ design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>]
 ```
 
 From a clone of this repo, run it as `node server/dist/index.js …`; from
-npm, as `npx -y @mansi8140/design-system-mcp@0.1.0 …`. An invalid flag (a
+npm, as `npx -y @mansi8140/design-system-mcp@0.2.0 …`. An invalid flag (a
 non-HTTPS URL, or something that is not an npm package name) stops the server at
 startup with exit code 2 and a message naming the flag. `--help` prints the
 usage.
@@ -640,7 +644,7 @@ version, so installing another version is picked up on the next call.
 
 ### Components from your code
 
-> **Unreleased:** only in this repository's source.
+> **Unreleased build only.** With npm 0.2.0, name the library with `DESIGN_COMPONENT_LIBRARY`, `--library` or `library`.
 
 `resolve_component` and `get_component_props` take two more optional inputs, and need no configuration or config file when an import
 identifies the library:

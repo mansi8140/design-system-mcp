@@ -171,18 +171,36 @@ test('the setup guide is linked from the landing page and shows the same files a
   const shown = ['one-file-json', 'mcp-json', 'design-system-json'].map((id) => new RegExp(`<pre id="${id}">([^]*?)</pre>`).exec(html)[1]);
   assert.deepEqual(shown, documented);
   shown.forEach((text) => JSON.parse(text));
-  // The one-file setup comes first and names the version it needs. The packaged README must stay true
-  // after release, so it states a minimum version; the public setup guide and root README keep their
-  // pre-release notice until the release.
-  const rootOwn = /## Use your own design system\n[^]*?(?=\n## )/.exec(await readFile(new URL('../../README.md', import.meta.url), 'utf8'))[0];
-  for (const [text, notice] of [[html, 'Requires 0.2.0, pending publication'], [rootOwn, 'Requires 0.2.0, pending publication'], [own, 'Requires version 0.2.0 or later.']]) {
-    const at = (s) => text.indexOf(s);
-    assert.ok(at(notice) > 0 && at(notice) < at('DESIGN_GUIDANCE_PAGE_URL'), notice);
-    assert.ok(at('"@mansi8140/design-system-mcp@0.2.0"') < at('DESIGN_GUIDANCE_PAGE_URL'));
-    assert.ok(at('DESIGN_GUIDANCE_PAGE_URL') < at('design-system-mcp@0.1.0'));
+
+  // Every example says which build it works with: the npm ones run the published version and use only what
+  // it reads, and DESIGN_DOCS_URL, which it ignores, runs a build of this repository.
+  const root = await readFile(new URL('../../README.md', import.meta.url), 'utf8');
+  const jsonIn = (text) => [...text.matchAll(/```json\n([^]*?)\n```/g)].map((m) => m[1]);
+  assert.deepEqual(jsonIn(/## Use your own design system\n[^]*?(?=\n## )/.exec(root)[0]), documented);
+  for (const text of [documented[0], documented[1]]) {
+    const { args, env = {} } = JSON.parse(text).mcpServers['design-system'];
+    assert.deepEqual(args, ['-y', '@mansi8140/design-system-mcp@0.2.0']);
+    assert.ok(!('DESIGN_DOCS_URL' in env));
   }
-  assert.doesNotMatch(readme, /pending publication|not on npm yet|until 0\.2\.0 is published|next release/i);
-  assert.match(own, /Version 0\.1\.0 does not read these `env`\s+(?:> )?settings; with 0\.1\.0, use \[two files\]\(#two-files\)/);
+  const unreleased = /<pre id="unreleased-json">([^]*?)<\/pre>/.exec(html)[1];
+  assert.deepEqual(jsonIn(/## Unreleased: one design-system URL\n[^]*?(?=\n## )/.exec(root)[0]), [unreleased]);
+  const { args, env } = JSON.parse(unreleased).mcpServers['design-system'];
+  assert.match(args[1], /^--package=.*\.tgz$/);
+  assert.deepEqual(Object.keys(env), ['DESIGN_DOCS_URL']);
+
+  const notices = (text) => [...text.replace(/<[^>]+>|\*\*/g, '').matchAll(/Works (?:only )?with (?:npm 0\.2\.0|the unreleased build)/g)].map(([m]) => m);
+  const [npm, build] = ['Works with npm 0.2.0', 'Works only with the unreleased build'];
+  assert.deepEqual(notices(html), [npm, npm, build]);
+  assert.deepEqual(notices(root), [npm, npm, build, build]);
+  assert.deepEqual(notices(own), [npm, npm]);
+
+  const reference = await readFile(new URL('../../docs/reference.md', import.meta.url), 'utf8');
+  const { engines } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const [, minimum] = /^>=(\d+\.\d+)\.0$/.exec(engines.node);
+  for (const text of [html, root, readme]) assert.ok(text.includes(`Node.js ${minimum} or later`));
+  for (const text of [html, root, readme, reference]) {
+    assert.doesNotMatch(text, /pending publication|not on npm yet|until 0\.2\.0 is published|Node\.js 20/i);
+  }
 });
 
 test('the worked example quotes the guide and links to that section', async () => {

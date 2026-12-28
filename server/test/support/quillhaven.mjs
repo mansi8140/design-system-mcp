@@ -70,6 +70,16 @@ const text = (title, body, head = '') => [HTML, `<!doctype html><html><head><tit
 /** Names only. Two of them can hold two words of a question without having anything to do with it. */
 const ICON_NAMES = ['Archive', 'Arrow down', 'Arrow up', 'Bell', 'Bookmark', 'Bridge', 'Camera', 'Compass', 'Connection failed', 'Door', 'Feather', 'Folder', 'Harbor', 'Kettle', 'Lantern', 'Ledger', 'Mountain', 'Pause', 'Play', 'Play next', 'Retry', 'River', 'Scissors', 'Upload', 'Upload queue', 'Window'];
 
+/** Says where the message about a failed file goes and what it says. "Retry failed" is only the name of an icon, unless `more` adds guidance. */
+const mailroom = (at, { more = '', name = 'File upload', intro = "A file upload adds someone's files to a letter." } = {}) => ({
+  [`${at}/`]: text('Mailroom', `<p>Our parts.</p><a href="${at}/parcel">${name}</a><a href="${at}/icons">Icons</a><a href="${at}/sheet">Sheet</a>`),
+  [`${at}/parcel`]: text(name, `<p>${intro}</p>
+    <h2>Placement</h2><p>When a file fails to upload, show the error on that file's own row, 6px below its name.</p>
+    <h2>Wording</h2><p>An upload error message says what went wrong in at most 12 words, then names the next step.</p>${more}`),
+  [`${at}/icons`]: text('Icons', `<h2>Operations</h2><ul>${[...ICON_NAMES.filter((n) => n !== 'Retry'), 'Retry failed'].map((n) => `<li>${n}</li>`).join('')}</ul>`),
+  [`${at}/sheet`]: text('Sheet', '<p>A sheet slides over the page. Close it with Escape.</p>'),
+});
+
 /** Other sites on the same host: neighbors that must stay unread, and docs with a problem or a special shape. */
 function neighbors(otherSite) {
   const loginForm = '<form><input type="email"><input type="password"></form>';
@@ -94,6 +104,19 @@ function neighbors(otherSite) {
     '/atlas/icons/sizes': text('Icon sizes', '<p>Draw an icon at a size of 18px beside text and 26px on its own. Pair a failure icon with words.</p>'),
     '/atlas/everyone': text('Designing for everyone', '<h2>Why it helps</h2><p>Captions help all of us. Think of a loud train, or a library where a chime would disturb others.</p>'),
     '/atlas/sheet': text('Sheet', '<p>A sheet slides over the page. Close it with Escape.</p>'),
+
+    ...mailroom('/mailroom'),
+    ...mailroom('/mailroom-guided', { more: '<h2>Second attempt</h2><p>Put a Resend link on the row. Let people retry 3 times without choosing the file again.</p>' }),
+    // The same guidance where no page has the words "file upload" together, beside a page that only mentions files.
+    ...mailroom('/parcels', { name: 'File parcel', intro: 'A parcel holds the files someone sends. <a href="/parcels/shelf">Shelf</a>' }),
+    '/parcels/shelf': text('Shelf', '<p>Keep each file on the shelf for 7 years.</p>'),
+    // Files and errors, but nothing about uploading.
+    '/ledgers/': text('Ledgers', '<p>Our parts.</p><a href="/ledgers/shelf">Shelf</a>'),
+    '/ledgers/shelf': text('Shelf', '<p>When a file fails its yearly check, show an error stamp on its cover.</p>'),
+    // One platform says what to do; the other only mentions files.
+    '/couriers/': text('Couriers', '<p>Pick yours.</p><a href="/couriers/ios/parcel">Parcel</a><a href="/couriers/android/parcel">Parcel</a>'),
+    '/couriers/ios/parcel': text('Parcel', '<h2>Trouble</h2><p>When a file fails to upload, show the error 8pt below its name.</p>'),
+    '/couriers/android/parcel': text('Parcel', '<h2>Trouble</h2><p>When a file fails its yearly check, show an error stamp.</p>'),
 
     // Everything, links and text, is drawn by scripts. Its first page also redirects with one.
     '/drawn/': [HTML, '<!doctype html><title>Drawn</title><div id="app"></div><script>location.replace("/drawn/start")</script>'],

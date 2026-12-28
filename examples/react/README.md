@@ -5,7 +5,7 @@ A small React + Mantine app that the design-system server reads. See the
 
 ## Accessibility check
 
-You need Node.js 20.19+ or 22.12+. From the repository root, set up once:
+You need Node.js 22.12 or later. From the repository root, set up once:
 
 ```sh
 cd examples/react

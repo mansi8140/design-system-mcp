@@ -23,6 +23,7 @@ const DELETION =
   'the final confirmation? Cite the guidance you used.';
 const SELECTION = 'People can pick any number of newsletters from a short list. Which control should we use?';
 const UNCOVERED = 'How should we format currency on invoices?';
+const UPLOAD = 'After a file upload fails, where should we show the error, what should it say, and how can the user retry?';
 
 let site;
 let project;
@@ -190,6 +191,55 @@ test('names in a list and a passing mention are not evidence; an icon question s
   assert.match(textFrom(volume, '/platforms/sound'), /Play the chime at half volume/);
 });
 
+test('a word found only as a name in a list is said not to be covered, and the name can still be looked up', async (t) => {
+  const client = await connect(t, '/mailroom/');
+  const onlyNamed = /only as names in a list: retry\. .*does not establish it/;
+
+  const partly = await ask(client, UPLOAD);
+  assert.match(textFrom(partly, '/mailroom/parcel'), /error on that file's own row, 6px below its name/);
+  assert.match(textFrom(partly, '/mailroom/parcel'), /at most 12 words, then names the next step/);
+  assert.match(partly.message ?? '', onlyNamed);
+  // Asking for an icon as well does not make its name an instruction.
+  assert.match((await ask(client, 'Which icon marks a failed file upload, and how can the user retry?')).message ?? '', onlyNamed);
+
+  const icon = await ask(client, 'Is there a "Retry failed" icon?');
+  assert.deepEqual(cited(icon), ['/mailroom/icons']);
+  assert.match(textFrom(icon, '/mailroom/icons'), /Retry failed/);
+
+  // The same icon is listed here too, but the guide says how to retry.
+  const guided = await ask(await connect(t, '/mailroom-guided/'), UPLOAD);
+  assert.match(textFrom(guided, '/mailroom-guided/parcel'), /own row, 6px[^]*at most 12 words[^]*retry 3 times without choosing the file again/);
+  assert.doesNotMatch(guided.message ?? '', /retry/);
+});
+
+test('a passage that uses the words of a component name apart answers a question; one with only some of them does not', async (t) => {
+  const client = await connect(t, '/parcels/');
+  const answer = await ask(client, UPLOAD);
+  assert.ok(cited(answer).includes('/parcels/parcel'), answer.message);
+  assert.match(textFrom(answer, '/parcels/parcel'), /When a file fails to upload, show the error on that file's own row, 6px[^]*at most 12 words/);
+  assert.ok(!cited(answer).includes('/parcels/shelf'), 'a page that only mentions files');
+  assert.match(answer.message, /No page read names file upload/, 'whether the passage is about that component is left open');
+  assert.match(answer.message, /only as names in a list: retry\./);
+
+  // Asked for as a component, it must be named.
+  const component = await ask(client, UPLOAD, { component: 'File upload' });
+  assert.equal(component.count, 0);
+  assert.match(component.message, /No page read mentions file upload\. .*Insufficient evidence/i);
+
+  const files = await ask(await connect(t, '/ledgers/'), UPLOAD);
+  assert.equal(files.count, 0, JSON.stringify(files.sections));
+  assert.match(files.message, /No page read mentions file upload/);
+
+  const couriers = await connect(t, '/couriers/');
+  const ios = await ask(couriers, UPLOAD, { platform: 'ios' });
+  assert.deepEqual(cited(ios), ['/couriers/ios/parcel']);
+  assert.match(textFrom(ios, '/couriers/ios/parcel'), /show the error 8pt below its name/);
+  assert.doesNotMatch(ios.message, /The pages checked provided/);
+  const android = await ask(couriers, UPLOAD, { platform: 'android' });
+  assert.equal(android.count, 0, JSON.stringify(android.sections));
+  assert.ok(android.message.includes('The pages checked provided iOS guidance. I couldn’t find Android guidance in those pages.'), android.message);
+});
+
 test('coverage is stated as it was: every page read, stopped at the page limit, or out of time', async (t) => {
   const whole = await ask(await connect(t, '/teams/quillhaven/'), UNCOVERED);
   assert.equal(whole.searched.stoppedBy, undefined);
@@ -260,7 +310,7 @@ test('a platform question uses that platform\'s page, and another platform is ne
 
   const neither = await ask(client, question, { platform: 'macOS' });
   assert.equal(neither.count, 0);
-  assert.match(neither.message, /found only for iOS, Android, which is not evidence for macOS/);
+  assert.match(neither.message, /The pages checked provided iOS and Android guidance\. I couldn’t find macOS guidance in those pages\./);
 
   const both = await ask(client, question);
   assert.equal(both.sources.length, 2);
