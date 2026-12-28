@@ -45,7 +45,7 @@ export interface SiteGuidance {
 }
 
 const list = (names: Iterable<string>): string => [...new Set(names)].join(', ');
-const inWords = (names: string[], type: 'conjunction' | 'disjunction'): string => new Intl.ListFormat('en', { type }).format(names);
+const either = (names: string[]): string => new Intl.ListFormat('en', { type: 'disjunction' }).format(names);
 
 /** The best excerpts, from a few pages and not only the best one, best page first. */
 function select(evidence: Evidence[]): Evidence[] {
@@ -170,11 +170,7 @@ export async function askDocsSite({ query, component, platform }: PageQuestion, 
     }
   } else {
     if (absent.length) notes.push(`No page read mentions ${list(absent)}.`);
-    // A page for the platform asked about can share words with the question and still not answer it.
-    const others = [...new Set(rankEvidence(chunksOf(pages), terms).flatMap((e) => chunkPlatforms(e.chunk)))].filter((p) => !asked.includes(p));
-    if (asked.length && others.length) {
-      notes.push(`The pages checked provided ${inWords(others, 'conjunction')} guidance. I couldn’t find ${inWords(asked, 'disjunction')} guidance in those pages.`);
-    }
+    if (asked.length) notes.push(`I couldn’t find ${either(asked)} guidance in the pages checked.`);
     notes.push(
       `Insufficient evidence: ${pages.length} pages under ${site.scope.shown} were searched (listed in searched.pagesRead) and none establishes an answer. ` +
         'The search compares words, so if the title of a listed page fits, ask once more using its words. ' +

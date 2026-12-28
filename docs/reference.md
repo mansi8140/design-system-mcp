@@ -429,7 +429,7 @@ stops there and says so.
 | `message` | What the excerpts don't cover, or why there are none. |
 
 **Platforms.** If the question or `platform` names one, pages and sections for other platforms are left
-out. If only other platforms' pages match, the result is empty and names them.
+out. If only other platforms' pages match, the result is empty and `message` says that none was found for the platform asked about.
 
 **Change history.** Change logs, release notes and "Recent changes" sections are left out of answers about usage.
 They are searched when the question is about changes, such as "What changed in Button?" If only a change log

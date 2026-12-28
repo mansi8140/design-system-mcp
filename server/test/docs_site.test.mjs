@@ -234,10 +234,12 @@ test('a passage that uses the words of a component name apart answers a question
   const ios = await ask(couriers, UPLOAD, { platform: 'ios' });
   assert.deepEqual(cited(ios), ['/couriers/ios/parcel']);
   assert.match(textFrom(ios, '/couriers/ios/parcel'), /show the error 8pt below its name/);
-  assert.doesNotMatch(ios.message, /The pages checked provided/);
+  assert.doesNotMatch(ios.message, /I couldn’t find/);
   const android = await ask(couriers, UPLOAD, { platform: 'android' });
   assert.equal(android.count, 0, JSON.stringify(android.sections));
-  assert.ok(android.message.includes('The pages checked provided iOS guidance. I couldn’t find Android guidance in those pages.'), android.message);
+  assert.deepEqual([android.sections, android.sources], [[], []]);
+  assert.ok(android.message.includes('I couldn’t find Android guidance in the pages checked.'), android.message);
+  assert.doesNotMatch(android.message, /iOS/);
 });
 
 test('coverage is stated as it was: every page read, stopped at the page limit, or out of time', async (t) => {
@@ -254,6 +256,12 @@ test('coverage is stated as it was: every page read, stopped at the page limit, 
   assert.match(limited.message, new RegExp(`${pagesNotRead} more pages were found but not read.*limit of 25`));
   assert.match(limited.message, /may still cover it/);
   assert.doesNotMatch(limited.message, /every page found was read/);
+  assert.doesNotMatch(limited.message, /I couldn’t find/, 'no platform was asked about');
+  // For a platform too: what was not found comes first, then that pages were left.
+  const onAndroid = await ask(await connect(t, '/endless/'), UNCOVERED, { platform: 'android' });
+  assert.equal(onAndroid.count, 0);
+  assert.equal(onAndroid.searched.stoppedBy, 'page limit');
+  assert.match(onAndroid.message, /I couldn’t find Android guidance in the pages checked\. .*\d+ more pages were found but not read: the limit of 25 pages/);
   // Also when something was found: the best answer may be on a page that was not read.
   assert.match((await ask(await connect(t, '/endless/'), 'What is the button rule?')).message, /limit of 25/);
 
@@ -305,12 +313,16 @@ test('a page only the sitemap knows is found; the sitemap\'s other addresses are
 test('a platform question uses that platform\'s page, and another platform is never a substitute', async (t) => {
   const client = await connect(t, '/platforms/');
   const question = 'Where does the main button go?';
-  assert.deepEqual(cited(await ask(client, 'Where does the main button go on iOS?')), ['/platforms/ios/button']);
+  const ios = await ask(client, 'Where does the main button go on iOS?');
+  assert.deepEqual(cited(ios), ['/platforms/ios/button']);
+  assert.match(textFrom(ios, '/platforms/ios/button'), /top right corner, 11pt from the edge/);
   assert.deepEqual(cited(await ask(client, question, { platform: 'Android' })), ['/platforms/android/button']);
 
   const neither = await ask(client, question, { platform: 'macOS' });
   assert.equal(neither.count, 0);
-  assert.match(neither.message, /The pages checked provided iOS and Android guidance\. I couldn’t find macOS guidance in those pages\./);
+  assert.deepEqual([neither.sections, neither.sources], [[], []]);
+  assert.ok(neither.message.includes('I couldn’t find macOS guidance in the pages checked.'), neither.message);
+  assert.doesNotMatch(neither.message, /iOS|Android/);
 
   const both = await ask(client, question);
   assert.equal(both.sources.length, 2);
