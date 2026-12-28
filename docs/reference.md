@@ -141,7 +141,7 @@ that is not installed). If nothing is configured (for example only a token URL),
 
 ### `get_component_props`
 
-Unreleased build only, not npm 0.2.0: both tools can also start [from your code](#components-from-your-code).
+With 0.3.0 or later, both tools can also start [from your code](#components-from-your-code).
 
 Input: the same intent or component name as `resolve_component`, and optionally
 the props to ask about:
@@ -238,7 +238,7 @@ props read, and every requested prop `unverified`.
 ### `get_design_guidance`
 
 Input: a configured component and platform, and optionally a query. With one page set by
-`DESIGN_GUIDANCE_PAGE_URL`, or a whole design system set by `DESIGN_DOCS_URL` (unreleased), the
+`DESIGN_GUIDANCE_PAGE_URL`, or a whole design system set by `DESIGN_DOCS_URL` (0.3.0 or later), the
 question alone is enough: see [Environment variables](#environment-variables).
 
 ```json
@@ -324,14 +324,14 @@ each step.
 
 Settings come from command-line flags, environment variables, a config file, or a mix:
 
-| Setting | Flag | Variable (0.2.0) | Config file key |
+| Setting | Flag | Variable | Config file key |
 |---|---|---|---|
 | The project (its `node_modules` and default config path) | `--project <dir>` (default: `$DESIGN_SYSTEM_PROJECT`, then the current directory) | `DESIGN_SYSTEM_PROJECT` | — |
 | The config file | `--config <file>` (default: `<project>/design-system.json`) | — | — |
 | Token source | `--tokens-url <https-url>` | `DESIGN_TOKENS_URL` | `tokens` |
 | UI library | `--library <npm-package>` | `DESIGN_COMPONENT_LIBRARY` | `library` |
 | Storybook, catalog URL, named intents, local token files | — | — | `library`, `catalog`, `components`, `tokens` |
-| Guidance pages | `--guidance-url <https-url>`: a catalog of pages | `DESIGN_GUIDANCE_PAGE_URL`: one page; `DESIGN_DOCS_URL` (unreleased): a whole design system | `guidance` |
+| Guidance pages | `--guidance-url <https-url>`: a catalog of pages | `DESIGN_GUIDANCE_PAGE_URL`: one page; `DESIGN_DOCS_URL`: a whole design system | `guidance` |
 
 The config file is optional when a flag or variable sets a source. For the same source,
 **a flag wins over a variable, and a variable over the config file**. Each replaces only
@@ -346,16 +346,15 @@ are the exception: they are kept for 10 minutes.
 
 ### Environment variables
 
-These work with npm 0.2.0, except `DESIGN_DOCS_URL`, which only the unreleased build reads. Version 0.1.0
-ignores them all. They are meant for the
+These require 0.2.0 or later, and `DESIGN_DOCS_URL` requires 0.3.0 or later. They are meant for the
 `env` block of an MCP client's config, so one `.mcp.json` is the whole setup; see
 [One file](../README.md#one-file), whose example runs
-`npx -y @mansi8140/design-system-mcp@0.2.0`. Each is optional, and an empty value counts as not set.
+`npx -y @mansi8140/design-system-mcp@0.3.0`. Each is optional, and an empty value counts as not set.
 
 | Variable | Meaning |
 |---|---|
 | `DESIGN_GUIDANCE_PAGE_URL` | One [supported documentation page](#design-guidance). It is not a catalog, and no other page is read. |
-| `DESIGN_DOCS_URL` | **Unreleased build only.** Where a design system's documentation starts. Relevant pages are found from there: see [Searching a whole design system](#searching-a-whole-design-system). |
+| `DESIGN_DOCS_URL` | Requires 0.3.0 or later. Where a design system's documentation starts. Relevant pages are found from there: see [Searching a whole design system](#searching-a-whole-design-system). |
 | `DESIGN_TOKENS_URL` | The same as `--tokens-url`. |
 | `DESIGN_COMPONENT_LIBRARY` | The same as `--library`: a package already installed in the project. |
 
@@ -381,8 +380,7 @@ with the component's name usually helps. Excerpts are still candidates for the a
 
 ### Searching a whole design system
 
-> **Unreleased build only.** npm 0.2.0 ignores `DESIGN_DOCS_URL`.
-> The [README](../README.md#unreleased-one-design-system-url) has the configuration to copy.
+> **Requires 0.3.0 or later.** The [README](../README.md#one-file) has the configuration to copy.
 
 With `DESIGN_DOCS_URL`, `get_design_guidance` needs only the question. `component` and `platform`
 are optional.
@@ -462,7 +460,7 @@ design-system-mcp [--project <dir>] [--config <file>] [--tokens-url <https-url>]
 ```
 
 From a clone of this repo, run it as `node server/dist/index.js …`; from
-npm, as `npx -y @mansi8140/design-system-mcp@0.2.0 …`. An invalid flag (a
+npm, as `npx -y @mansi8140/design-system-mcp@0.3.0 …`. An invalid flag (a
 non-HTTPS URL, or something that is not an npm package name) stops the server at
 startup with exit code 2 and a message naming the flag. `--help` prints the
 usage.
@@ -644,7 +642,7 @@ version, so installing another version is picked up on the next call.
 
 ### Components from your code
 
-> **Unreleased build only.** With npm 0.2.0, name the library with `DESIGN_COMPONENT_LIBRARY`, `--library` or `library`.
+> **Requires 0.3.0 or later.** With an earlier version, name the library with `DESIGN_COMPONENT_LIBRARY`, `--library` or `library`.
 
 `resolve_component` and `get_component_props` take two more optional inputs, and need no configuration or config file when an import
 identifies the library:

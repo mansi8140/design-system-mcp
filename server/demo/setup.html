@@ -77,6 +77,7 @@
   <nav class="toc" aria-label="On this page">
     <ol>
       <li><a href="#one-file">Set it up with one file</a></li>
+      <li><a href="#exact-page">Use one exact page</a></li>
       <li><a href="#set-up">Set it up with two files</a>
         <ol>
           <li><a href="#start-server">Add .mcp.json</a></li>
@@ -85,13 +86,12 @@
         </ol>
       </li>
       <li><a href="#join">Use your team's setup</a></li>
-      <li><a href="#unreleased">Try the unreleased build</a></li>
     </ol>
   </nav>
   <article>
     <h2 id="one-file">Set it up with one file</h2>
-    <p class="notice"><strong>Works with npm 0.2.0.</strong> Version 0.1.0 does not read these <code>env</code> settings.</p>
-    <p>You need <strong>Node.js 22.12 or later</strong> (0.2.0 declares Node 20, but on Node 20 some npm versions install a dependency that requires 22.12), and your UI library installed in the project. This file works as is with Microsoft's Fluent library installed. Copy it and change the values in <code>env</code> to your own.</p>
+    <p class="notice"><strong>Requires 0.3.0 or later.</strong></p>
+    <p>You need <strong>Node.js 22.12 or later</strong>, Claude Code, and a design system whose documentation opens without signing in. The example reads Microsoft's Fluent documentation. Copy it and change <code>DESIGN_DOCS_URL</code> to your own design system's homepage.</p>
       <div class="code copy-group">
         <div class="bar"><span><strong class="filename">.mcp.json</strong><span class="where">Save in your project's root folder, next to package.json</span></span><span role="status"></span><button class="btn main" type="button" data-copy="one-file-json">Copy .mcp.json</button></div>
         <div class="scroller" tabindex="0" role="region" aria-label="One-file .mcp.json contents"><pre id="one-file-json">{
@@ -99,7 +99,33 @@
     "design-system": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@mansi8140/design-system-mcp@0.2.0"],
+      "args": ["-y", "@mansi8140/design-system-mcp@0.3.0"],
+      "env": {
+        "DESIGN_DOCS_URL": "https://fluent2.microsoft.design/"
+      }
+    }
+  }
+}</pre></div>
+      </div>
+    <p>If your project already has this file, add the <code>design-system</code> entry to its <code>mcpServers</code>. Then run <code>claude</code> in the project's root folder and choose to use the <code>design-system</code> server; the option already selected may be to continue without it. Ask an ordinary question:</p>
+    <p class="ask">Our settings screen lets someone delete their account in two steps. How should we present the first action and the final confirmation? Cite the guidance you used.</p>
+    <p>The server finds the pages that fit, which can take 10 to 40 seconds the first time. Pages built with JavaScript are read with your installed Chrome or Edge. If the pages it read don't cover a question, the answer should say so.</p>
+
+    <h3 id="imports">Ask about components your code imports</h3>
+    <p>The same file is enough. Name the component and the file that uses it, and the server follows the import to the installed package and answers for that exact version.</p>
+    <p>Add <code>"DESIGN_COMPONENT_LIBRARY": "@company/ui"</code> to <code>env</code> to name the library to prefer when there is no import to follow: for new code, or to list what the library offers. An import in your code always wins over it.</p>
+
+    <h2 id="exact-page">Use one exact page</h2>
+    <p class="notice"><strong>Requires 0.2.0 or later.</strong></p>
+    <p>Choose this instead of <code>DESIGN_DOCS_URL</code> when one page should be the only source of guidance. If both are set, the exact page is used.</p>
+      <div class="code copy-group">
+        <div class="bar"><span><strong class="filename">.mcp.json</strong><span class="where">Save in your project's root folder, next to package.json</span></span><span role="status"></span><button class="btn main" type="button" data-copy="exact-page-json">Copy .mcp.json</button></div>
+        <div class="scroller" tabindex="0" role="region" aria-label="Exact-page .mcp.json contents"><pre id="exact-page-json">{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@mansi8140/design-system-mcp@0.3.0"],
       "env": {
         "DESIGN_GUIDANCE_PAGE_URL": "https://fluent2.microsoft.design/components/web/react/core/button/usage",
         "DESIGN_COMPONENT_LIBRARY": "@fluentui/react-components"
@@ -114,15 +140,13 @@
       <dt><code>DESIGN_COMPONENT_LIBRARY</code></dt>
       <dd>The npm package name of your UI library. Install it in this project yourself. The server reports the version it finds there.</dd>
       <dt><code>DESIGN_TOKENS_URL</code></dt>
-      <dd>Not in the example; add it if you have one. The HTTPS address of your token file itself, not a page about tokens.</dd>
+      <dd>Not in the example; add it here or to the first setup if you have one. The HTTPS address of your token file itself, not a page about tokens.</dd>
     </dl>
-    <p>Each value is optional, so leave out a line you don't need. Then run <code>claude</code> in the project's root folder, because the server looks for your library there. Approve the <code>design-system</code> server and ask:</p>
-    <p class="ask">When should a button be primary, and which props does our Button accept? Cite the sources.</p>
-    <p>If your page doesn't cover a question, the answer should say so. A Button page is not used to answer questions about other components, or about a platform it never mentions.</p>
+    <p>Each value is optional, so leave out a line you don't need. A Button page is not used to answer questions about other components, or about a platform it never mentions.</p>
 
     <h2 id="set-up">Set it up with two files</h2>
-    <p class="notice"><strong>Works with npm 0.2.0</strong>, and with 0.1.0.</p>
-    <p>Choose this if you have several guidance pages, one for each component and platform, or need more settings. You need:</p>
+    <p class="notice"><strong>Requires 0.1.0 or later.</strong></p>
+    <p>Choose this for a catalog of guidance pages, one for each component and platform, or if you need more settings. You need:</p>
     <ul>
       <li>Node.js 22.12 or later, and Claude Code</li>
       <li>a project with your UI library installed from npm</li>
@@ -138,7 +162,7 @@
     "design-system": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@mansi8140/design-system-mcp@0.2.0"]
+      "args": ["-y", "@mansi8140/design-system-mcp@0.3.0"]
     }
   }
 }</pre></div>
@@ -193,31 +217,6 @@
       <li>What your guidance says about primary buttons, with a link to your team's page. If the page doesn't cover them, the answer should say so.</li>
     </ul>
     <p>If the answer mentions Fernhollow, it came from the hosted demo instead.</p>
-
-    <h2 id="unreleased">Try the unreleased build</h2>
-    <p class="notice"><strong>Works only with the unreleased build.</strong> npm 0.2.0 has neither of these features and ignores <code>DESIGN_DOCS_URL</code>.</p>
-    <ul>
-      <li><strong>One address for all your guidance.</strong> <code>DESIGN_DOCS_URL</code> takes your documentation's homepage and finds the pages that fit each question.</li>
-      <li><strong>No library name.</strong> A component your code already imports is looked up from that import.</li>
-    </ul>
-    <p>With access to the <a href="https://github.com/mansi8140/design-system-mcp">repository</a>, clone it and build the package. The file it makes is also named 0.2.0, but it is not the npm package.</p>
-      <div class="code"><pre class="command">cd server &amp;&amp; npm install &amp;&amp; npm pack</pre></div>
-    <p>Then use this file, with the full path of the <code>.tgz</code> file and your own address.</p>
-      <div class="code copy-group">
-        <div class="bar"><span><strong class="filename">.mcp.json</strong><span class="where">Unreleased build only. Save in your project's root folder</span></span><span role="status"></span><button class="btn main" type="button" data-copy="unreleased-json">Copy .mcp.json</button></div>
-        <div class="scroller" tabindex="0" role="region" aria-label="Unreleased build .mcp.json contents"><pre id="unreleased-json">{
-  "mcpServers": {
-    "design-system": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "--package=/full/path/to/mansi8140-design-system-mcp-0.2.0.tgz", "design-system-mcp"],
-      "env": {
-        "DESIGN_DOCS_URL": "https://design.example.com/"
-      }
-    }
-  }
-}</pre></div>
-      </div>
   </article>
 </main>
 <footer class="site-footer"><div class="wrap"><p>Fernhollow is a fictional design system, made to demonstrate this MCP server.</p></div></footer>
