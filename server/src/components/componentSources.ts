@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ComponentCatalogDocument,
   loadConfig,
+  packagesFrom,
   type ComponentMapping,
   type ConfigSource,
   type DesignSystemConfig,
@@ -97,7 +98,7 @@ export async function loadCatalog(opts: Opts): Promise<Catalog> {
     const pkg = lib.package;
     // Both sources are read together; either can fail without hiding the other.
     const [npm, storybook] = await Promise.allSettled([
-      discoverNpmLibrary(opts.projectRoot, pkg, opts.hosted && opts.projectRoot),
+      discoverNpmLibrary(packagesFrom(opts), pkg, opts.hosted && opts.projectRoot),
       lib.storybook ? loadStorybook(lib.storybook) : Promise.resolve<StorybookComponent[]>([]),
     ]);
     for (const r of [npm, storybook]) {
@@ -108,7 +109,7 @@ export async function loadCatalog(opts: Opts): Promise<Catalog> {
     if (npm.status === 'rejected') {
       warnings.push(
         storybook.status === 'fulfilled' && storybook.value.length
-          ? `library ${pkg} is not installed in ${opts.projectRoot} (or has no type declarations), so its components ` +
+          ? `library ${pkg} is not installed in ${packagesFrom(opts)} (or has no type declarations), so its components ` +
               `are listed from its Storybook with unknown versions. Run npm install ${pkg} there.`
           : npm.reason.message,
       );

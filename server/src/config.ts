@@ -118,12 +118,17 @@ export interface ConfigOverrides {
   guidanceUrl?: string;
   /** DESIGN_GUIDANCE_PAGE_URL: replaces "guidance" with one documentation page, asked by question alone. */
   guidancePageUrl?: string;
+  /** DESIGN_DOCS_URL: replaces "guidance" with a whole design-system site, searched from this address. */
+  docsUrl?: string;
+  /** Guidance settings that are present but not used, because a more specific one is. */
+  ignored?: string[];
   /** What to call a setting in messages, when it came from an environment variable and not a flag. */
   names?: { tokensUrl?: string; library?: string };
 }
 
 /** Environment variables an MCP client can set in its "env" block. Each is optional and sets one source. */
 export const ENV = {
+  docsUrl: 'DESIGN_DOCS_URL',
   guidancePageUrl: 'DESIGN_GUIDANCE_PAGE_URL',
   tokensUrl: 'DESIGN_TOKENS_URL',
   library: 'DESIGN_COMPONENT_LIBRARY',
@@ -132,6 +137,10 @@ export const ENV = {
 /**
  * Adds the environment's settings to the flags. A flag wins over the variable for the same source, and
  * either wins over the config file. An empty variable counts as not set.
+ *
+ * Exactly one guidance source is active: --guidance-url, else DESIGN_GUIDANCE_PAGE_URL, else DESIGN_DOCS_URL,
+ * else the config file. The exact page wins over the site so that adding the site never changes what an
+ * existing setup answers from. Variables that lose are listed in `ignored`.
  */
 export function withEnvironment(flags: ConfigOverrides, env: Record<string, string | undefined>): ConfigOverrides {
   const read = (name: string) => env[name]?.trim() || undefined;
@@ -139,11 +148,18 @@ export function withEnvironment(flags: ConfigOverrides, env: Record<string, stri
   const library = flags.library === undefined ? read(ENV.library) : undefined;
   // Both replace the same source: --guidance-url with a catalog, the variable with a page.
   const guidancePageUrl = flags.guidanceUrl === undefined ? read(ENV.guidancePageUrl) : undefined;
+  const docsUrl = flags.guidanceUrl === undefined && guidancePageUrl === undefined ? read(ENV.docsUrl) : undefined;
+  const ignored = [
+    ...(read(ENV.guidancePageUrl) !== undefined && guidancePageUrl === undefined ? [ENV.guidancePageUrl] : []),
+    ...(read(ENV.docsUrl) !== undefined && docsUrl === undefined ? [ENV.docsUrl] : []),
+  ];
   return {
     ...flags,
     ...(tokensUrl !== undefined ? { tokensUrl } : {}),
     ...(library !== undefined ? { library } : {}),
     ...(guidancePageUrl !== undefined ? { guidancePageUrl } : {}),
+    ...(docsUrl !== undefined ? { docsUrl } : {}),
+    ...(ignored.length ? { ignored } : {}),
     names: {
       ...(tokensUrl !== undefined ? { tokensUrl: ENV.tokensUrl } : {}),
       ...(library !== undefined ? { library: ENV.library } : {}),
@@ -169,14 +185,29 @@ export interface HostedProject {
 /** Where the server's settings come from: the project, its config file, and any flags. */
 export interface ConfigSource {
   projectRoot: string;
+  /** Folder packages are looked up from, when a question is about a file in one app of a larger project. */
+  lookupFrom?: string;
   configPath: string;
   overrides?: ConfigOverrides;
   /** Set for a hosted project: replaces the config file, the flags and every fetch. */
   hosted?: HostedProject;
 }
 
+/** Folder a source's packages are looked up from. */
+export const packagesFrom = (s: ConfigSource): string => s.lookupFrom ?? s.projectRoot;
+
+/** The project has neither a config file nor settings. Following an import needs neither. */
+export class MissingConfigError extends Error {}
+
+const replacesGuidance = (o: ConfigOverrides): boolean =>
+  o.guidanceUrl !== undefined || o.guidancePageUrl !== undefined || o.docsUrl !== undefined;
+
+/** Which setting guidance comes from when it is not the config file, for messages. */
+export const guidanceSetting = (o: ConfigOverrides | undefined): string | null =>
+  o?.guidanceUrl !== undefined ? '--guidance-url' : o?.guidancePageUrl !== undefined ? ENV.guidancePageUrl : o?.docsUrl !== undefined ? ENV.docsUrl : null;
+
 const hasOverrides = (o: ConfigOverrides | undefined): o is ConfigOverrides =>
-  !!o && (o.tokensUrl !== undefined || o.library !== undefined || o.guidanceUrl !== undefined || o.guidancePageUrl !== undefined);
+  !!o && (o.tokensUrl !== undefined || o.library !== undefined || replacesGuidance(o));
 
 /** Applies flags to a config object, before validation, so flags are checked by the same schema as the file. */
 function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Record<string, unknown> {
@@ -184,8 +215,8 @@ function applyOverrides(json: Record<string, unknown>, o: ConfigOverrides): Reco
     ...json,
     ...(o.tokensUrl !== undefined ? { tokens: { url: o.tokensUrl } } : {}),
     ...(o.library !== undefined ? { library: o.library } : {}),
-    // The catalog or page is remote, so it is read by guidance.ts; here the file's own list is only set aside.
-    ...(o.guidanceUrl !== undefined || o.guidancePageUrl !== undefined ? { guidance: undefined } : {}),
+    // The catalog, page or site is remote, so it is read by guidance.ts; here the file's own list is only set aside.
+    ...(replacesGuidance(o) ? { guidance: undefined } : {}),
   };
 }
 
@@ -193,8 +224,7 @@ function describeFlags(o: ConfigOverrides): string {
   return [
     o.tokensUrl !== undefined ? (o.names?.tokensUrl ?? '--tokens-url') : null,
     o.library !== undefined ? (o.names?.library ?? '--library') : null,
-    o.guidanceUrl !== undefined ? '--guidance-url' : null,
-    o.guidancePageUrl !== undefined ? ENV.guidancePageUrl : null,
+    guidanceSetting(o),
   ]
     .filter(Boolean)
     .join(' and ');
@@ -208,7 +238,8 @@ export function validateOverrides(o: ConfigOverrides): string | null {
   const parsed = DesignSystemConfig.safeParse(applyOverrides({}, o));
   const guidanceUrl = httpsUrl('--guidance-url').optional().safeParse(o.guidanceUrl);
   const pageUrl = httpsUrl(ENV.guidancePageUrl).optional().safeParse(o.guidancePageUrl);
-  const issues = [...(parsed.error?.issues ?? []), ...(guidanceUrl.error?.issues ?? []), ...(pageUrl.error?.issues ?? [])];
+  const docsUrl = httpsUrl(ENV.docsUrl).optional().safeParse(o.docsUrl);
+  const issues = [parsed, guidanceUrl, pageUrl, docsUrl].flatMap((r) => r.error?.issues ?? []);
   const tokensName = o.names?.tokensUrl ?? '--tokens-url';
   const libraryName = o.names?.library ?? '--library';
   if (!issues.length) return null;
@@ -237,10 +268,10 @@ export async function loadConfig(source: ConfigSource): Promise<DesignSystemConf
   } catch (err) {
     const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
     if (!missing || !hasOverrides(overrides)) {
-      throw new Error(
+      throw new (missing ? MissingConfigError : Error)(
         `Could not read design system config at ${configPath}: ${(err as Error).message}` +
           (missing ? `. Create it, or pass --tokens-url, --library and/or --guidance-url to the server, or set ${ENV.tokensUrl}, ` +
-              `${ENV.library} and/or ${ENV.guidancePageUrl} in its environment instead.` : ''),
+              `${ENV.library} and/or ${ENV.docsUrl} (or ${ENV.guidancePageUrl}) in its environment instead.` : ''),
       );
     }
   }

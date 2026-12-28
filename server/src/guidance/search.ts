@@ -10,17 +10,20 @@ const STOPWORDS = new Set(
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'word' });
 
+/** Text as it is compared: lower case, and without the possessive ending, so "a button's label" names the button. */
+const plain = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/(\p{L})['’]s\b/gu, '$1');
+
 /** Cuts common English endings so "submitting" finds "submit" and "navigation" finds "navigate". */
-function stem(word: string): string {
+export function stem(word: string): string {
   const base = word.replace(/i(?:es|ed)$/, 'y');
   const cut = base.replace(/(?:ions?|ings?|ed|es|s|e)$/, '');
   return (cut.length >= 3 ? cut : base).replace(/([^aeiou])\1$/, '$1');
 }
 
 /** The distinct words of a text: stem → the word as first written, in lower case. */
-function wordsOf(text: string, keepStopwords = false): Map<string, string> {
+export function wordsOf(text: string, keepStopwords = false): Map<string, string> {
   const words = new Map<string, string>();
-  for (const { segment, isWordLike } of segmenter.segment(text.normalize('NFKC').toLowerCase())) {
+  for (const { segment, isWordLike } of segmenter.segment(plain(text))) {
     if (!isWordLike || (!keepStopwords && STOPWORDS.has(segment))) continue;
     if (!words.has(stem(segment))) words.set(stem(segment), segment);
   }
@@ -29,7 +32,7 @@ function wordsOf(text: string, keepStopwords = false): Map<string, string> {
 
 /** The words of a text in order, each with its stem, question and filler words included. */
 export function wordList(text: string): Array<{ word: string; stem: string }> {
-  return [...segmenter.segment(text.normalize('NFKC').toLowerCase())]
+  return [...segmenter.segment(plain(text))]
     .filter((s) => s.isWordLike)
     .map(({ segment }) => ({ word: segment, stem: stem(segment) }));
 }

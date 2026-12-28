@@ -13,6 +13,7 @@ function describeFlags(opts: ConfigSource): string {
     o.library !== undefined ? `${o.names?.library ?? '--library'} ${o.library}` : null,
     o.guidanceUrl !== undefined ? `--guidance-url ${redactUrl(o.guidanceUrl)}` : null,
     o.guidancePageUrl !== undefined ? `${ENV.guidancePageUrl} ${redactUrl(o.guidancePageUrl)}` : null,
+    o.docsUrl !== undefined ? `${ENV.docsUrl} ${redactUrl(o.docsUrl)}` : null,
   ].filter(Boolean);
   return flags.length ? ` (if present), with server settings ${flags.join(', ')}` : '';
 }
@@ -37,6 +38,8 @@ export async function reviewFigmaFramePrompt(
         ? `a shared catalog at ${redactUrl(opts.overrides.guidanceUrl)}`
         : opts.overrides?.guidancePageUrl !== undefined
         ? `one page, ${redactUrl(opts.overrides.guidancePageUrl)} (ask it a question with query)`
+        : opts.overrides?.docsUrl !== undefined
+        ? `the documentation site at ${redactUrl(opts.overrides.docsUrl)} (ask it a question with query)`
         : config.guidance?.length
           ? [...new Set(config.guidance.map((g) => `${g.component} (${g.platform})`))].join(', ')
           : '(none configured)';
@@ -77,14 +80,16 @@ Work through these steps in order.
 - If no Figma tools are connected or the frame can't be read, say what is missing and don't guess the design. If code was supplied with this request, continue with that code alone and say the frame was not read; otherwise stop.
 
 2. Identify components, then intents
-- When the supplied code names a component (for example the tag of a JSX element), look that component up by its name. Don't swap in an intent for it.
+- When the supplied code names a component (for example the tag of a JSX element), look that component up by its name. Pass the code's import and, when known, its file path: the import decides which library is reviewed, even if the project prefers another. Don't swap in an intent for it, and don't ask which library it is.
 - Assign a design intent separately, and only when the frame or the context supplied with this request supports it. A mapping tells you which component implements an intent; finding that component in the code doesn't prove the reverse, because the same component can serve several intents.
 - When the frame and context don't show which intent an element serves (for example how important it is relative to other actions), record its intent as undetermined and name the fact that would decide it.
 - For an element seen only in the frame, with no code, choose from the mapped intents above where the frame supports one.
 - If an element fits none of the mapped intents, keep it in the list as a missing mapping. Don't invent an intent name and treat it as mapped.
 
 3. Check mappings and tokens with the design-system tools
-- Call resolve_component with the name of each component the code names, and with each intent you assigned in step 2. Use the component, import and installed version it returns.
+- Call resolve_component with the name of each component the code names, and with each intent you assigned in step 2. Use the component, import and installed version it returns. For a component the code names, pass import and file here and to get_component_props.
+- If a result has status choose-library, ask the developer its one question and wait before choosing. If a package is reported as not installed, name it; don't review another library in its place.
+- If a result has status local-component, report the project component's own props separately from those of the library components under it.
 - Call get_design_token for each token that corresponds to a value you read (color, spacing, radius, typography).
 - Call get_design_guidance for each component that has a configured page, on the platform the frame or code targets, to learn how the design system says it should be used.
 - Call get_component_props for the props you would set or that the code already sets. A prop it marks unverified is not known to be invalid: confirm it with the project's type checker before calling it unsupported.

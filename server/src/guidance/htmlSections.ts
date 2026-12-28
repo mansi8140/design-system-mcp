@@ -18,6 +18,18 @@ export interface Page {
   title: string | null;
   sections: PageSection[];
   hasPasswordField: boolean;
+  /** Every link in the page, navigation and collapsed menus included. */
+  links: PageLink[];
+  /** The page's <base href>, which its links are relative to, or null. */
+  base: string | null;
+  /** True if the page has scripts that a browser would run. */
+  hasScripts: boolean;
+}
+
+export interface PageLink {
+  href: string;
+  /** The link's text, else its aria-label or title. */
+  text: string;
 }
 
 /** Never part of the guidance: navigation, code, controls and embedded media. */
@@ -196,6 +208,15 @@ export function readPage(html: string): Page {
     title: textOf(findAll(document, (el) => el.tagName === 'head')[0], (el) => el.tagName === 'title'),
     sections: sections.filter((s) => s.blocks.length),
     hasPasswordField: findAll(document, (el) => el.tagName === 'input' && attr(el, 'type') === 'password').length > 0,
+    links: findAll(document, (el) => el.tagName === 'a' && !!attr(el, 'href')).map((el) => ({
+      href: attr(el, 'href')!,
+      text: lineOf(el, true) || attr(el, 'aria-label') || attr(el, 'title') || '',
+    })),
+    base: findAll(document, (el) => el.tagName === 'base' && !!attr(el, 'href')).map((el) => attr(el, 'href')!)[0] ?? null,
+    // A script with another type, such as application/json, only carries data.
+    hasScripts: findAll(document, (el) => el.tagName === 'script').some((el) =>
+      /^(?:|module|(?:text|application)\/(?:java|ecma)script)$/i.test((attr(el, 'type') ?? '').trim()),
+    ),
   };
 }
 

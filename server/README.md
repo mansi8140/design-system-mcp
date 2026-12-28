@@ -210,6 +210,13 @@ Version 0.2.0 and later also read `DESIGN_GUIDANCE_PAGE_URL`, `DESIGN_TOKENS_URL
 source, a flag wins over a variable, and a variable over the config file.
 `--guidance-url` is a list of pages; `DESIGN_GUIDANCE_PAGE_URL` is one page.
 
+**Unreleased, in the repository's source only:** `DESIGN_DOCS_URL` takes the address of a whole
+design system and finds the relevant pages for each question, running their JavaScript if
+needed. An exact `DESIGN_GUIDANCE_PAGE_URL` wins over it. See
+[one design-system URL](https://github.com/mansi8140/design-system-mcp#unreleased-one-design-system-url).
+Also unreleased: a component your code imports can be looked up without `DESIGN_COMPONENT_LIBRARY`. See
+[no library name](https://github.com/mansi8140/design-system-mcp#unreleased-no-library-name-for-code-that-imports-it).
+
 | Option | Meaning |
 |---|---|
 | `--project <dir>` | Project whose `node_modules` and config are used. Defaults to `$DESIGN_SYSTEM_PROJECT`, then the current directory. |
@@ -250,7 +257,7 @@ A component whose package is not installed is still listed, with `"installed": f
 and `"version": null`.
 
 Each `guidance` page must be an HTTPS page, readable without signing in, whose text
-is in its HTML; JavaScript is not run and links are not followed. An unconfigured
+is in its HTML; JavaScript is not run and links are not followed (only `DESIGN_DOCS_URL` does either). An unconfigured
 platform is an error listing the available ones, never another platform's guidance.
 
 URLs are fetched exactly as configured, but whenever the server returns a URL (a

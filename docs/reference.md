@@ -141,6 +141,8 @@ that is not installed). If nothing is configured (for example only a token URL),
 
 ### `get_component_props`
 
+Unreleased: both tools can also start [from your code](#components-from-your-code).
+
 Input: the same intent or component name as `resolve_component`, and optionally
 the props to ask about:
 `{ "intent": "Button", "props": ["appearance", "disabled", "type"] }`. `package` works as
@@ -236,8 +238,8 @@ props read, and every requested prop `unverified`.
 ### `get_design_guidance`
 
 Input: a configured component and platform, and optionally a query. With one page set by
-`DESIGN_GUIDANCE_PAGE_URL`, the question alone is enough: see
-[Environment variables](#environment-variables).
+`DESIGN_GUIDANCE_PAGE_URL`, or a whole design system set by `DESIGN_DOCS_URL` (unreleased), the
+question alone is enough: see [Environment variables](#environment-variables).
 
 ```json
 { "component": "button", "platform": "ios", "query": "Save and Cancel in a navigation bar" }
@@ -329,7 +331,7 @@ Settings come from command-line flags, environment variables, a config file, or 
 | Token source | `--tokens-url <https-url>` | `DESIGN_TOKENS_URL` | `tokens` |
 | UI library | `--library <npm-package>` | `DESIGN_COMPONENT_LIBRARY` | `library` |
 | Storybook, catalog URL, named intents, local token files | — | — | `library`, `catalog`, `components`, `tokens` |
-| Guidance pages | `--guidance-url <https-url>`: a catalog of pages | `DESIGN_GUIDANCE_PAGE_URL`: one page | `guidance` |
+| Guidance pages | `--guidance-url <https-url>`: a catalog of pages | `DESIGN_GUIDANCE_PAGE_URL`: one page; `DESIGN_DOCS_URL` (unreleased): a whole design system | `guidance` |
 
 The config file is optional when a flag or variable sets a source. For the same source,
 **a flag wins over a variable, and a variable over the config file**. Each replaces only
@@ -339,7 +341,8 @@ everything else is kept from the file.
 
 The config file, token files, and token, catalog and guidance URLs (the guidance
 catalog and its pages) are read again on every
-call, so edits apply without restarting the server.
+call, so edits apply without restarting the server. Pages found through `DESIGN_DOCS_URL`
+are the exception: they are kept for 10 minutes.
 
 ### Environment variables
 
@@ -351,6 +354,7 @@ Require 0.2.0, pending publication; the published 0.1.0 ignores them. They are m
 | Variable | Meaning |
 |---|---|
 | `DESIGN_GUIDANCE_PAGE_URL` | One [supported documentation page](#design-guidance). It is not a catalog, and no other page is read. |
+| `DESIGN_DOCS_URL` | **Unreleased.** Where a design system's documentation starts. Relevant pages are found from there: see [Searching a whole design system](#searching-a-whole-design-system). |
 | `DESIGN_TOKENS_URL` | The same as `--tokens-url`. |
 | `DESIGN_COMPONENT_LIBRARY` | The same as `--library`: a package already installed in the project. |
 
@@ -373,6 +377,78 @@ What the page covers is read from its own heading, title and text:
 This compares words, not meaning, using a built-in list of common component and platform
 names. It can return nothing for a question the page answers in other words; asking again
 with the component's name usually helps. Excerpts are still candidates for the agent to check.
+
+### Searching a whole design system
+
+> **Unreleased.** `DESIGN_DOCS_URL` is in the source after 0.2.0 and in no published version.
+> The [README](../README.md#unreleased-one-design-system-url) has the configuration to copy.
+
+With `DESIGN_DOCS_URL`, `get_design_guidance` needs only the question. `component` and `platform`
+are optional.
+
+**One guidance source is active at a time**, the first of these that is set:
+
+1. `--guidance-url`: a catalog of pages
+2. `DESIGN_GUIDANCE_PAGE_URL`: one exact page
+3. `DESIGN_DOCS_URL`: a whole design system
+4. `guidance` in the config file
+
+They are never combined. The server's log names the variables it ignores, and when an exact page
+hides `DESIGN_DOCS_URL`, the tool's description says so too.
+
+**What is searched.** The host of the address, and its path if it has one: `https://example.com/design`
+covers `/design/…` but not `/design-old/` or `/careers/`. An address ending in a file, such as
+`/design/index.html`, covers its folder. Links and redirects that lead elsewhere are not requested.
+If the address itself redirects out of its own scope, the error names the address to use instead.
+
+**How pages are found.** From the links of each page read and from `sitemap.xml` (under the path, then
+at the root of the host). Pages whose link text or address fits the question are read first. When
+the matching guidance refers to a component, that component's own page is looked up as well.
+
+**JavaScript.** Page scripts run in a headless browser with no profile, cookies or sign-ins: always
+for the entry page, for pages with almost no text without them, and for the pages that match best.
+The server uses Playwright's own browser if installed, else Google Chrome, else Microsoft Edge. It
+downloads none. If there is no browser, static pages still answer, and `message` gives the command to
+run: `npx -y playwright-core@1.66.1 install chromium-headless-shell`. On Linux, that browser may also
+need system libraries (`sudo npx -y playwright-core@1.66.1 install-deps chromium-headless-shell`).
+
+**Limits for one question:** 25 pages read, 12 pages with their scripts run, 40 seconds. Pages are
+reused for 10 minutes, so an edit to your documentation can take that long to appear; restarting
+the server applies it at once. If a site refuses three requests (HTTP 403, 429 or 503), the search
+stops there and says so.
+
+**The result:**
+
+| Field | Meaning |
+|---|---|
+| `sources` | The pages the excerpts come from: address, title, and the platforms the page names, if any. |
+| `sections` | Up to eight excerpts from up to four pages, plus those of components they refer to. Each has its heading, `path` and page address in `source`. |
+| `searched` | The scope, every page read (`pagesRead`), how many were found and not read (`pagesFound`, `pagesNotRead`), and how many links led outside. `stoppedBy` is set when the search ended with pages left: `page limit`, `time limit` or `site refusals`. Without it, every page found was read or tried. |
+| `notRead` | Up to 20 pages that were found but not read. The agent can ask again naming one. |
+| `message` | What the excerpts don't cover, or why there are none. |
+
+**Platforms.** If the question or `platform` names one, pages and sections for other platforms are left
+out. If only other platforms' pages match, the result is empty and names them.
+
+**Change history.** Change logs, release notes and "Recent changes" sections are left out of answers about usage.
+They are searched when the question is about changes, such as "What changed in Button?" If only a change log
+matches a usage question, `message` says so.
+
+**How a question is matched.** A question can set the scene first: "Our signup form lists eight interests. Which
+control should we use?" Scene words that no page read uses, such as "signup", don't count against a match, unless the thing
+asked for isn't found either. In a long list of names, such as an icon library, words must be in the same name to
+count together. After "which" or "how", a single mention of the thing asked for, outside a heading, counts half.
+
+**What it can miss:**
+
+- The search compares words, with a short built-in list of related interface words in English
+  ("delete" and "destructive", "several" and "checkbox"). It does not understand meaning, so it can
+  return a section that only shares words with the question, or miss one that uses none of them.
+- In a question of one sentence, every word counts, so unusual details can hide a match. Put them in a sentence
+  of their own.
+- Pages told apart only by a query or `#` address (`?page=button`, `#/button`), links that exist only as click
+  handlers, text in web components' shadow DOM, images and collapsed tabs.
+- Pages behind a login. If the entry needs one, the tool returns an error saying so.
 
 ### Command-line options
 
@@ -561,6 +637,35 @@ Libraries without type declarations need a catalog or inline mapping instead.
 For several libraries, give a list: `"library": ["@acme/ui", "@acme/charts"]`;
 the first one listed wins a name clash unless the call names a `package`. Results are cached per installed
 version, so installing another version is picked up on the next call.
+
+### Components from your code
+
+> **Unreleased:** only in this repository's source.
+
+`resolve_component` and `get_component_props` take two more optional inputs, and need no configuration or config file when an import
+identifies the library:
+
+| Input | Meaning |
+|---|---|
+| `file` | The source file the component is or will be used in, absolute or from the project root. Its imports are read, and packages are looked up from its folder, so two apps in a monorepo each get their own version. |
+| `import` | The import as written, when there is only a snippet. Without `file`, packages are looked up from the project root, and `note` says so. |
+
+Pass the name the code uses as `intent`: `{ "intent": "SaveButton", "file": "src/SettingsFooter.tsx" }`. What decides the library:
+
+1. **An import** always decides, even if another library is configured; `note` mentions the difference.
+2. **New code** uses your mapping or preferred library. Without a preference, it uses the only library that exports the name among the
+   dependencies in the nearest `package.json`. If several do, the result has `"status": "choose-library"`, a `question` for the
+   developer and the `candidates`. Call again with `package`.
+3. **A package that isn't installed** is an error naming it. Another library is not used in its place.
+
+If the import leads to a component written in your project, the result has `"status": "local-component"`: `props` are its own, and
+`underlying` lists each library component it renders, with that component's props. A file that only re-exports a library's component is
+followed to the library. Path aliases come from `paths` in the nearest `tsconfig.json` or `jsconfig.json`.
+
+**Not read:** `require`, dynamic `import()` and `React.lazy`; members of a component, such as `Menu.Item`; `import type`; aliases set only in
+a bundler or in `package.json` `imports`; `.vue` and `.svelte` components; workspace packages whose `types` point at `.ts` source;
+props from `styled(...)` or `Omit<...>`, which are reported as unresolved. A name the code uses but whose import can't be read is an error, not a guess.
+Without a preference, only dependencies that themselves list React are searched.
 
 ### Storybook docs links
 

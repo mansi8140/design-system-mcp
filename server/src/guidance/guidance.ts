@@ -81,7 +81,7 @@ interface ReadablePage extends Partial<Pick<BundledPage, 'read'>> {
 }
 type ListedPage = GuidancePage & ReadablePage;
 
-interface Chunk {
+export interface Chunk {
   path: string[];
   text: string;
   source: string;
@@ -136,7 +136,7 @@ async function loadPages(opts: ConfigSource | BundledGuidance): Promise<{ pages:
   if (catalogUrl !== undefined) return { pages: await fetchGuidanceCatalog(catalogUrl), listedIn: redactUrl(catalogUrl) };
   if (config.guidance) return { pages: config.guidance, listedIn: opts.configPath };
   throw new ResolveError(
-    `No guidance pages are configured. Pass --guidance-url https://... to the server, set ${ENV.guidancePageUrl} to one page in its environment, or add ` +
+    `No guidance pages are configured. Pass --guidance-url https://... to the server, set ${ENV.docsUrl} to your design system's address or ${ENV.guidancePageUrl} to one page in its environment, or add ` +
       `"guidance": [{ "component": "button", "platform": "web", "url": "https://..." }] to ${opts.configPath}.`,
   );
 }
@@ -166,7 +166,7 @@ function selectPages(
 }
 
 /** Splits a long section between its blocks (and, for a long list, between items), repeating its heading. */
-function toChunks(section: PageSection, source: string): Chunk[] {
+export function toChunks(section: PageSection, source: string): Chunk[] {
   const pieces = section.blocks.flatMap((block) =>
     block.length <= MAX_EXCERPT
       ? [{ text: block, joiner: '\n\n' }]
@@ -236,7 +236,7 @@ async function readGuidancePage(page: ReadablePage): Promise<ReadPage> {
   return { source: { url: cited, ...(via ? { redirectedTo: redactUrl(finalUrl) } : {}) }, chunks, heading, title };
 }
 
-const toSection = ({ path, text, source }: Chunk, matched?: string[]): GuidanceSection => ({
+export const toSection = ({ path, text, source }: Chunk, matched?: string[]): GuidanceSection => ({
   heading: path.at(-1) ?? null,
   path,
   excerpt: text,

@@ -185,6 +185,17 @@ test('a question about the page\'s own subject that it does not answer says so',
   assert.match(partly.message, /never uses these words from the question: pulse/);
 });
 
+test('a possessive names the component too, with a straight or a curly apostrophe', async (t) => {
+  const client = await connect(t, { env: env() });
+  for (const question of ["What is a button's primary style for?", 'What is a button’s primary style for?']) {
+    const answer = await ask(client, question);
+    assert.equal(answer.sections[0]?.heading, 'Choosing a style', question);
+    assert.ok(!('notOnPage' in answer), question);
+  }
+  // It names only that component: another one's possessive is still refused.
+  assert.match((await ask(client, "What is a date picker's primary style?")).message, /no section about date picker/);
+});
+
 test('what a page covers is read from its own title and headings', async (t) => {
   const question = 'When should a button use the primary style?';
   const client = await connect(t, { env: env() });

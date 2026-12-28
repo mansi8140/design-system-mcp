@@ -1,4 +1,4 @@
-import { ResolveError } from "./errors.js";
+import { FetchError, ResolveError } from "./errors.js";
 
 /** How long to wait for a configured URL, redirects included, before giving up. */
 export const FETCH_TIMEOUT_MS = 10_000;
@@ -69,7 +69,10 @@ function refusal(u: URL): string | null {
  * `what` names the content in errors, e.g. "design tokens"; `key` is the config
  * key to fix, e.g. "tokens.url". HTML is refused unless `html` is "require":
  * data URLs must not return a documentation or login page, while guidance URLs
- * must return a page.
+ * must return a page. "allow" is for XML, which looks like HTML to that check.
+ *
+ * `refuseRedirect` can turn down a redirect the general rules allow, by returning why.
+ * `signal` ends the request early, on top of the timeout.
  */
 export async function fetchHttpsText(
   url: string,
@@ -79,7 +82,17 @@ export async function fetchHttpsText(
     accept,
     expected,
     html = "refuse",
-  }: { what: string; key: string; accept: string; expected: string; html?: "refuse" | "require" },
+    refuseRedirect,
+    signal: stop,
+  }: {
+    what: string;
+    key: string;
+    accept: string;
+    expected: string;
+    html?: "refuse" | "require" | "allow";
+    refuseRedirect?: (next: URL) => string | null;
+    signal?: AbortSignal;
+  },
 ): Promise<FetchedText> {
   const shown = redactUrl(url);
   let current: URL;
@@ -93,7 +106,8 @@ export async function fetchHttpsText(
     throw new ResolveError(`Could not fetch ${what} from ${shown}: the URL ${first}. Point ${key} at a plain HTTPS address.`);
   }
 
-  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
   let res: Response;
   for (let hops = 0; ; hops++) {
     try {
@@ -126,6 +140,12 @@ export async function fetchHttpsText(
         `${shown} redirected to ${redactUrl(next.href)}, which ${why}. It was not requested. Point ${key} at an HTTPS address.`,
       );
     }
+    const outside = refuseRedirect?.(next);
+    if (outside) {
+      throw new FetchError(`${shown} redirected to ${redactUrl(next.href)}, which ${outside}. It was not requested.`, {
+        refusedRedirect: next,
+      });
+    }
     if (hops + 1 > MAX_REDIRECTS) {
       throw new ResolveError(`Could not fetch ${what} from ${shown}: more than ${MAX_REDIRECTS} redirects.`);
     }
@@ -136,8 +156,9 @@ export async function fetchHttpsText(
   current.hash = "";
   const finalUrl = current.href;
   if (!res.ok) {
-    throw new ResolveError(
+    throw new FetchError(
       `Could not fetch ${what} from ${shown}: HTTP ${res.status} ${scrub(res.statusText, [url, finalUrl])}`.trimEnd(),
+      { status: res.status },
     );
   }
 
@@ -151,7 +172,7 @@ export async function fetchHttpsText(
     }
     return { body, contentType, finalUrl };
   }
-  if (/html/i.test(contentType) || /^\s*</.test(body)) {
+  if (html === "refuse" && (/html/i.test(contentType) || /^\s*</.test(body))) {
     throw new ResolveError(
       `${shown} returned an HTML page (Content-Type: ${contentType}), not ${expected}. ` +
         `It looks like a documentation or login page. Set ${key} to the address of the raw file.`,

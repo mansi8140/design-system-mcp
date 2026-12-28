@@ -1,16 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import type { ConfigSource } from '../config.js';
 import { ResolveError } from '../shared/errors.js';
-import { resolveComponentMapping, type ResolvedComponent } from './components.js';
+import { findComponent, type LibraryChoice, type LocalComponent, type ResolvedComponent, type UnderlyingComponent } from './components.js';
+import type { CodeLocation } from './componentUse.js';
 import {
   firstTypeArg,
   LibraryError,
   openDeclarations,
+  openSources,
   splitTopLevel,
   stripComments,
   type ExportedDeclaration,
   type PackageDeclarations,
 } from './npmLibrary.js';
+import { declarationText, localFile } from './sourceImports.js';
 
 /**
  * get_component_props: what an installed component's declarations say about its
@@ -51,7 +54,8 @@ export interface PropInfo {
   reason?: string;
 }
 
-export interface ComponentProps extends ResolvedComponent {
+/** What was read of a component's props type. */
+export interface PropsReading {
   /** The component's own declaration, which may be in a package the public package re-exports from. */
   declaration: { file: string; type: string };
   /** How the props type was read. */
@@ -67,12 +71,21 @@ export interface ComponentProps extends ResolvedComponent {
   note?: string;
 }
 
+export type ComponentProps = ResolvedComponent & PropsReading;
+
+/** A project's own component: `props` are its own, and each library component it renders has its own list. */
+export type LocalComponentProps = Omit<LocalComponent, 'underlying'> &
+  PropsReading & { underlying: Array<Omit<UnderlyingComponent, 'declaration'> & Partial<Omit<PropsReading, 'declaration'>> & { declaration?: { file: string; type?: string } }> };
+
 /** React types whose first type argument is the component's props. */
 const PROPS_CARRIERS = new Set([
   'FC', 'FunctionComponent', 'VFC', 'ComponentType', 'ComponentClass',
   'ExoticComponent', 'NamedExoticComponent', 'ForwardRefExoticComponent',
 ]);
 const MAX_DEPTH = 8;
+
+/** What reading a props type needs from a package's declarations or a project's sources. */
+type Types = Pick<PackageDeclarations, 'lookup' | 'typeAlias' | 'displayPath'>;
 
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -141,11 +154,25 @@ interface RawDeclaration {
   body: string;
 }
 
+/** Adds the semicolons a project's own source may leave out, which the reader needs to tell members apart. */
+function endStatements(src: string): string {
+  const lines = src.split('\n');
+  return lines
+    .map((line, i) => {
+      const code = line.replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '').trimEnd();
+      const next = lines.slice(i + 1).find((l) => l.trim())?.trim() ?? '';
+      const open = !code.trim() || /^\s*\/?\*/.test(code) || /(?:[;,{(\[<|&=:?]|=>|\bextends)$/.test(code);
+      return open || /^(?:[|&=?:.)\]>,{]|extends\b)/.test(next) || /\/\//.test(line) ? line : `${line};`;
+    })
+    .join('\n');
+}
+
+/** Cleared for each question, so that a reinstalled package or an edited file is read again. */
 const fileCache = new Map<string, Promise<string>>();
 function readRaw(file: string): Promise<string> {
   let pending = fileCache.get(file);
   if (!pending) {
-    pending = readFile(file, 'utf8');
+    pending = readFile(file, 'utf8').then((src) => (/\.d\.[mc]?ts$/.test(file) ? src : endStatements(src)));
     fileCache.set(file, pending);
     pending.catch(() => fileCache.delete(file));
   }
@@ -259,7 +286,7 @@ function readDoc(doc: string | undefined): { default?: string; description?: str
 async function choicesOf(
   type: string,
   scope: string,
-  lib: PackageDeclarations,
+  lib: Types,
   depth = 0,
 ): Promise<{ choices: Choice[]; exhaustive: boolean }> {
   const choices: Choice[] = [];
@@ -306,7 +333,7 @@ async function choicesOf(
  * looked up in, or null when the declaration doesn't name its props in a form
  * this reader follows.
  */
-async function propsOf(decl: ExportedDeclaration, lib: PackageDeclarations, depth = 0): Promise<Scoped[] | null> {
+async function propsOf(decl: ExportedDeclaration, lib: Types, depth = 0): Promise<Scoped[] | null> {
   if (depth > MAX_DEPTH) return null;
   if (decl.kind === 'function') {
     const open = decl.decl.indexOf('(', /\bfunction\s+[\w$]+\s*/.exec(decl.decl)?.index ?? 0);
@@ -325,7 +352,7 @@ async function propsOf(decl: ExportedDeclaration, lib: PackageDeclarations, dept
   return colon ? propsOfType(decl.decl.slice(colon.index + colon[0].length).trim(), decl.abs, lib, depth) : null;
 }
 
-async function propsOfType(type: string, scope: string, lib: PackageDeclarations, depth: number): Promise<Scoped[] | null> {
+async function propsOfType(type: string, scope: string, lib: Types, depth: number): Promise<Scoped[] | null> {
   for (const part of splitTopLevel(type)) {
     const typeofName = /^typeof\s+([\w$]+)$/.exec(part)?.[1];
     if (typeofName) {
@@ -383,7 +410,7 @@ interface Collected {
 async function collect(
   piece: Scoped,
   typeName: string,
-  lib: PackageDeclarations,
+  lib: Types,
   acc: Collected,
   seen: Set<string>,
   depth = 0,
@@ -425,37 +452,22 @@ async function collect(
   }
 }
 
-export async function getComponentProps(
-  query: string,
+/** Reads the props type of one declaration, and reports on the requested props or all of them. */
+async function readProps(
+  component: string,
+  decl: ExportedDeclaration,
+  pieces: Scoped[] | null,
+  lib: Types,
   requested: string[] | undefined,
-  opts: ConfigSource,
-  pkg?: string,
-): Promise<ComponentProps> {
-  const { resolved, mapping } = await resolveComponentMapping(query, opts, pkg);
-  let lib: PackageDeclarations;
-  try {
-    lib = await openDeclarations(opts.projectRoot, resolved.package, opts.hosted && opts.projectRoot);
-  } catch (err) {
-    if (err instanceof LibraryError) throw new ResolveError(err.message);
-    throw err;
-  }
-  const exportName = mapping.default ? 'default' : mapping.export;
-  const decl = await lib.exportOf(exportName);
-  if (!decl) {
-    throw new ResolveError(
-      `${resolved.package}@${resolved.version} has no value export named ${exportName} in its declarations, so its props cannot be read. ` +
-        `${resolved.import} may not compile; check the mapping for "${resolved.intent}".`,
-    );
-  }
+): Promise<PropsReading> {
   const declFile = await lib.displayPath(decl.abs);
   const fullType = squash(decl.decl.replace(/^export\s+/, '').replace(/^declare\s+/, ''));
   const declType = fullType.length > 300 ? `${fullType.slice(0, 300)}…` : fullType;
 
   const acc: Collected = { members: new Map(), readFrom: [], unresolved: [], indexSignatures: [] };
-  const pieces = await propsOf(decl, lib);
-  if (!pieces) acc.unresolved.push(`the props of ${mapping.export}: its declared type (see declaration) is not a form this reader follows`);
+  if (!pieces) acc.unresolved.push(`the props of ${component}: its declared type (see declaration) is not a form this reader follows`);
   else for (const piece of pieces) {
-    const head = /^[\w$]+$/.test(squash(stripComments(piece.expr))) ? squash(stripComments(piece.expr)) : `${mapping.export} props`;
+    const head = /^[\w$]+$/.test(squash(stripComments(piece.expr))) ? squash(stripComments(piece.expr)) : `${component} props`;
     await collect(piece, head, lib, acc, new Set());
   }
   const partial = acc.unresolved.length > 0 || acc.indexSignatures.length > 0;
@@ -498,7 +510,6 @@ export async function getComponentProps(
   }
 
   return {
-    ...resolved,
     declaration: { file: declFile, type: declType },
     propsType: { readFrom: acc.readFrom, unresolved: acc.unresolved },
     partial,
@@ -511,4 +522,81 @@ export async function getComponentProps(
         }
       : {}),
   };
+}
+
+/**
+ * The props type of a component in a project's own source: the parameter's type, or the type arguments of
+ * forwardRef, memo or FC. Null when the props have no written type or come from a call this reader does not follow.
+ */
+async function sourcePropsOf(text: string, file: string, lib: Types): Promise<Scoped[] | null> {
+  const typed = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*:/.exec(text);
+  if (typed) {
+    const end = scan(text, typed[0].length, (c, i) => c === '=' && text[i + 1] !== '>');
+    return propsOfType(text.slice(typed[0].length, end === -1 ? undefined : end).trim(), file, lib, 0);
+  }
+  let rest = text.replace(/^(?:export\s+)?(?:default\s+)?/, '').replace(/^(?:const|let|var)\s+[\w$]+\s*=\s*/, '');
+  for (let call; (call = /^(?:[\w$]+\.)?(memo|forwardRef|observer)\s*(?=[<(])/.exec(rest)); ) {
+    const args = rest[call[0].length] === '<' ? typeArgs(rest.slice(0, scan(rest, call[0].length + 1, (c) => c === '>') + 1)) : [];
+    const props = args[call[1] === 'forwardRef' ? 1 : 0];
+    if (props) return [{ expr: props, scope: file }];
+    rest = rest.slice(rest.indexOf('(', call[0].length) + 1).trim();
+  }
+  rest = rest.replace(/^async\s+/, '').replace(/^function\s*[\w$]*\s*/, '');
+  if (rest[0] === '<') rest = rest.slice(scan(rest, 1, (c) => c === '>') + 1).trim();
+  if (rest[0] !== '(') return null;
+  const close = scan(rest, 1, (c) => c === ')');
+  const first = splitRaw(rest.slice(1, close), ',')[0];
+  if (first === undefined) return []; // Takes no props.
+  const colon = scan(first, 0, (c) => c === ':');
+  if (colon === -1) return null;
+  const type = first.slice(colon + 1);
+  const value = scan(type, 0, (c, i) => c === '=' && type[i + 1] !== '>');
+  return [{ expr: type.slice(0, value === -1 ? undefined : value).trim(), scope: file }];
+}
+
+export async function getComponentProps(
+  query: string,
+  requested: string[] | undefined,
+  opts: ConfigSource,
+  pkg?: string,
+  code: CodeLocation = {},
+): Promise<ComponentProps | LocalComponentProps | LibraryChoice> {
+  fileCache.clear();
+  const found = await findComponent(query, opts, pkg, code);
+  if (found.kind === 'choice') return found.choice;
+  if (found.kind === 'local') {
+    const lib = openSources(opts.projectRoot, localFile);
+    const text = declarationText(stripComments(await readFile(found.file, 'utf8')), found.name);
+    // Up to its body, which is code and not a declaration.
+    const head = squash(text.slice(0, 300).split(/=>|\)\s*\{/)[0]);
+    const reading = await readProps(found.name, { kind: 'const', decl: head, abs: found.file }, await sourcePropsOf(text, found.file, lib), lib, requested);
+    const underlying = await Promise.all(
+      found.local.underlying.map(async (u) => {
+        const c = found.underlying.find((x) => x.component === u.component && x.package === u.package);
+        return c ? { ...u, ...(await readProps(c.component, c.decl, await propsOf(c.decl, c.lib), c.lib, requested)) } : u;
+      }),
+    );
+    return { ...found.local, ...reading, underlying, note: [found.local.note, reading.note].filter(Boolean).join(' ') };
+  }
+
+  const { resolved, exportName } = found;
+  let { lib, decl } = found;
+  if (!lib) {
+    try {
+      lib = await openDeclarations(resolved.resolvedFrom ?? opts.projectRoot, resolved.package, opts.hosted && opts.projectRoot);
+    } catch (err) {
+      if (err instanceof LibraryError) throw new ResolveError(err.message);
+      throw err;
+    }
+    decl = await lib.exportOf(exportName);
+  }
+  if (!decl) {
+    throw new ResolveError(
+      `${resolved.package}@${resolved.version} has no value export named ${exportName} in its declarations, so its props cannot be read. ` +
+        `${resolved.import} may not compile; check the mapping for "${resolved.intent}".`,
+    );
+  }
+  const reading = await readProps(resolved.component, decl, await propsOf(decl, lib), lib, requested);
+  const note = [resolved.note, reading.note].filter(Boolean).join(' ');
+  return { ...resolved, ...reading, ...(note ? { note } : {}) };
 }

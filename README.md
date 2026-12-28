@@ -140,6 +140,68 @@ project, and a link to your guidance page.
 For design tokens, Storybook links, named intents, several libraries
 or a shared guidance list, see the [configuration reference](docs/reference.md#configuration).
 
+## Unreleased: one design-system URL
+
+> **Unreleased.** `DESIGN_DOCS_URL` is only in this repository's source. No version on npm,
+> 0.2.0 included, reads it yet.
+
+Give the server the address of your design system's documentation, and ask design questions
+without knowing which page answers them. Build the package first:
+
+```sh
+cd server && npm install && npm pack
+```
+
+Then save this as `.mcp.json` in your project's root folder, with the full path of the `.tgz`
+file that command made and your own address:
+
+```json
+{
+  "mcpServers": {
+    "design-system": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "--package=/full/path/to/mansi8140-design-system-mcp-0.2.0.tgz", "design-system-mcp"],
+      "env": {
+        "DESIGN_DOCS_URL": "https://design.example.com/"
+      }
+    }
+  }
+}
+```
+
+Start `claude` in that folder, approve the `design-system` server, and ask an ordinary question:
+
+> Our settings screen lets someone delete their account in two steps. How should we present the first action and the final confirmation? Cite the guidance you used.
+
+- **What is read:** pages on that site, found through its links and sitemap. If the address has a
+  path, such as `https://example.com/design/`, only pages under that path are read.
+- **Pages built with JavaScript** are opened in a hidden browser: your installed Google Chrome or
+  Microsoft Edge, with nothing to set up. Without either, run this once (about 210 MB):
+  `npx -y playwright-core@1.66.1 install chromium-headless-shell`
+- **Time:** the first question about a large site can take 10 to 40 seconds. Follow-up questions
+  reuse the pages already read.
+- **Pages behind a login** are not supported yet; the answer says so.
+
+If `DESIGN_GUIDANCE_PAGE_URL` is also set, that exact page is used and `DESIGN_DOCS_URL` is not.
+Limits and details are in the [reference](docs/reference.md#searching-a-whole-design-system).
+
+## Unreleased: no library name for code that imports it
+
+> **Unreleased.** Also only in this repository's source.
+
+`DESIGN_COMPONENT_LIBRARY` isn't needed to ask about a component your code already imports. With this in
+`src/SettingsFooter.tsx`:
+
+```tsx
+import { Button as SaveButton } from '@fluentui/react-components';
+```
+
+ask "Does this SaveButton accept `appearance='danger'`?" The answer comes from the version of
+`@fluentui/react-components` installed for that file. For new code, set `DESIGN_COMPONENT_LIBRARY` to state a
+preference; without one, Claude asks if two of your libraries have the component.
+[What is read and what isn't](docs/reference.md#components-from-your-code).
+
 ## What it can look up
 
 - **Design tokens** from local files or an HTTPS URL, in W3C design-token JSON or
@@ -253,6 +315,11 @@ token, catalog, Storybook and guidance URLs from a local HTTPS server. Building 
 demo's projects downloads their libraries from npm, so `npm test` needs network access or a
 filled npm cache. The tests also need `openssl` on your `PATH` to create that server's
 temporary certificate.
+
+The tests of `DESIGN_DOCS_URL` also need Google Chrome, Microsoft Edge or Playwright's browser (`npx -y
+playwright-core@1.66.1 install chromium-headless-shell`). To try that setting by hand, serve
+their fictional design system with `node server/test/support/quillhaven.mjs 9443`; it prints its
+address and the certificate to trust with `NODE_EXTRA_CA_CERTS`.
 
 ### Hosted demo
 

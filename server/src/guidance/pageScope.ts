@@ -39,12 +39,12 @@ const PLATFORMS: Array<[name: string, pattern: RegExp]> = [
 ];
 
 /** "date pickers" and "DatePicker" are both "datepicker". */
-function squash(name: string): string {
+export function squash(name: string): string {
   return wordList(name.replace(/([a-z0-9])([A-Z][a-z])/g, '$1 $2').replace(/-/g, ' ')).map((w) => w.stem).join('');
 }
 
 /** The components a text names: squashed name → the words as written. The longest name wins: "split button" is not "button". */
-function componentsIn(text: string): Map<string, string> {
+export function componentsIn(text: string): Map<string, string> {
   const words = wordList(text.replace(/([a-z0-9])([A-Z][a-z])/g, '$1 $2').replace(/-/g, ' '));
   const found = new Map<string, string>();
   for (let i = 0; i < words.length; i++) {
@@ -60,10 +60,10 @@ function componentsIn(text: string): Map<string, string> {
   return found;
 }
 
-const platformsIn = (text: string): string[] => PLATFORMS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+export const platformsIn = (text: string): string[] => PLATFORMS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
 
 /** A platform given as an argument: a known one under any of its names, else the name itself. */
-function platformArgument(platform: string): string {
+export function platformArgument(platform: string): string {
   return platformsIn(platform)[0] ?? PLATFORMS.find(([name]) => name.toLowerCase() === platform.toLowerCase())?.[0] ?? platform;
 }
 

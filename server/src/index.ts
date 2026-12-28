@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { defaultConfigPath, validateOverrides, withEnvironment, type ConfigOverrides } from './config.js';
+import { defaultConfigPath, guidanceSetting, validateOverrides, withEnvironment, type ConfigOverrides } from './config.js';
 import { createServer } from './server.js';
 import { redactUrl } from './shared/fetchUrl.js';
 
@@ -23,11 +23,15 @@ const USAGE = `Usage: design-system-mcp [--project <dir>] [--config <file>] [--t
                 config file.
 
 Environment variables, for an MCP client's "env" block. Each is optional:
-  DESIGN_GUIDANCE_PAGE_URL   HTTPS URL of one documentation page.
+  DESIGN_DOCS_URL            HTTPS URL of a design system's documentation. Relevant pages are
+                             found from there, within that site or path.
+  DESIGN_GUIDANCE_PAGE_URL   HTTPS URL of one exact documentation page.
   DESIGN_TOKENS_URL          Same as --tokens-url.
   DESIGN_COMPONENT_LIBRARY   Same as --library.
 
-For the same source, a flag wins over a variable, and a variable over the config file.`;
+For the same source, a flag wins over a variable, and a variable over the config file.
+Guidance has one source at a time: --guidance-url, else DESIGN_GUIDANCE_PAGE_URL, else DESIGN_DOCS_URL,
+else the config file.`;
 
 let values;
 try {
@@ -69,9 +73,10 @@ const configPath = values.config ? path.resolve(values.config) : defaultConfigPa
 const server = createServer({ projectRoot, configPath, overrides });
 await server.connect(new StdioServerTransport());
 // stdout carries the protocol; log to stderr only.
-const { names: _names, ...settings } = overrides;
+const { names: _names, ignored, ...settings } = overrides;
 const shown = Object.entries(settings).map(([k, v]) => `${k}: ${k === 'library' ? v : redactUrl(v)}`);
 console.error(
   `design-system MCP server running (project: ${projectRoot}, config: ${configPath}` +
     `${shown.length ? `, ${shown.join(', ')}` : ''})`,
 );
+if (ignored) console.error(`Guidance comes from ${guidanceSetting(overrides)}. Set but not used: ${ignored.join(', ')}.`);
